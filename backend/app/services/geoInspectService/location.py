@@ -15,6 +15,7 @@ import re
 from collections import Counter
 
 from app.storage import StorageService
+from app.services import text_sources
 from app.services.geoInspectService.geo import (
     device_evidence,
     extract_text_evidence,
@@ -128,6 +129,11 @@ def extract_location_evidence(
     else:
         note = "Гипотезы сформированы по доступным уликам."
 
+    km_note = _km_match_note(stages)
+
+    if km_note:
+        note = f"{note} {km_note}"
+
     return {
         "dossier": dossier,
         "artifact": storage.relative(dossier_path),
@@ -139,10 +145,25 @@ def extract_location_evidence(
 def _text_origins(stages: dict) -> list[tuple[dict, str]]:
     origins = []
 
+    for item in text_sources.text_observations(stages):
+        if item.get("review") == "rejected":
+            continue
+
+        text = item.get("corrected_text")
+
+        if text is None:
+            text = item.get("text", "")
+
+        text = str(text).strip()
+
+        if text:
+            entry = dict(item)
+            entry["text"] = text
+            origins.append((entry, "ocr"))
+
     for stage_name in (
         "metadata",
         "speech",
-        "ocr",
     ):
         for item in _completed_observations(
             stages,
@@ -177,6 +198,28 @@ def _completed_observations(
         for item in stage.get("observations", [])
         if item.get("review") != "rejected"
     ]
+
+
+def _km_match_note(stages: dict) -> str:
+    """Честная пометка: км-столб есть, а OSM-точки для сверки нет."""
+
+    visual = stages.get("visual_analysis", {}).get("result") or {}
+    clues = visual.get("km_post_clues") or []
+
+    if not clues:
+        return ""
+
+    for clue in clues:
+        details = clue.get("details") or {}
+        match = details.get("osm_match") or {}
+
+        if match.get("matched"):
+            return ""
+
+    return (
+        "Км-столб распознан, но сопоставление с OSM не выполнено: "
+        "нет данных о точках километровых столбов."
+    )
 
 
 def _metadata_coordinates(

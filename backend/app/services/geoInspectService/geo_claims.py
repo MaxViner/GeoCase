@@ -14,6 +14,8 @@ import re
 from collections import defaultdict
 from typing import Any
 
+from app.services import text_sources
+
 SCHEMA_VERSION = 1
 MAX_CLAIMS = 100
 MAX_SUPPORT = 8
@@ -93,7 +95,7 @@ def _source_rows(stages: dict) -> list[dict]:
                          "start": segment.get("start"), "end": segment.get("end"),
                          "uncertain": segment.get("uncertain")})
 
-    for item in _items(_stage(stages, "ocr").get("observations")):
+    for item in text_sources.text_observations(stages):
         if item.get("review") == "rejected":
             continue
         rows.append({"source": "ocr", "text": item.get("corrected_text")

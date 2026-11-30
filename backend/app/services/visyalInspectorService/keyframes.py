@@ -15,7 +15,8 @@ GROUP_GAP_SECONDS = 30.0
 
 
 def collect_frames(stages: dict) -> list[dict]:
-    """Собирает кадры visual_analysis (или старых стадий) и OCR."""
+    """Собирает кадры visual_analysis (или старых стадий)."""
+
     collected = {}
 
     visual_stages = (
@@ -24,7 +25,7 @@ def collect_frames(stages: dict) -> list[dict]:
         else ("visual_profile", "scene_objects")
     )
 
-    for stage_name in (*visual_stages, "ocr"):
+    for stage_name in visual_stages:
         stage = stages.get(stage_name) or {}
         result = stage.get("result") or {}
 

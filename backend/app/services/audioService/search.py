@@ -5,6 +5,7 @@
 интерфейс мог сразу перемотать видео.
 """
 
+from app.services import text_sources
 from app.services.audioService.text import normalize, words
 
 
@@ -33,7 +34,7 @@ def search_job(job: dict, query: str, limit: int = 60) -> list[dict]:
             "score": score,
         })
 
-    for item in _observations(job, "ocr"):
+    for item in _text_observations(job):
         score = _score(item["text"], normalized, terms)
 
         if score <= 0:
@@ -190,6 +191,33 @@ def _observations(job, stage_name):
     values = []
 
     for item in stage.get("observations") or []:
+        if item.get("review") == "rejected":
+            continue
+
+        text = item.get("corrected_text") or item.get("text")
+
+        if not text:
+            continue
+
+        values.append({
+            "text": str(text),
+            "start": item.get("start"),
+            "end": item.get("end"),
+            "artifact": item.get("frame_artifact"),
+            "data": item.get("data") or {},
+        })
+
+    return values
+
+
+def _text_observations(job):
+    """Текстовые улики из visual_analysis в формате поиска."""
+
+    values = []
+
+    for item in text_sources.text_observations(
+        job.get("stages") or {}
+    ):
         if item.get("review") == "rejected":
             continue
 

@@ -15,13 +15,18 @@ from __future__ import annotations
 import calendar
 from datetime import date, datetime
 
+from app.config import DEFAULT_REGION
 from app.services.evidence.clustering import assign_clusters
+from app.services.species import bird_range, tree_range
 
 
 TYPE_MAP = {
     "phenology": "phenology",
     "bird_species": "bird",
+    "tree_species": "tree_species",
+    "historical_remnant": "historical_remnant",
     "km_post": "km_post",
+    "km_post_match": "km_post_match",
     "road_noise": "traffic_noise",
     "road_geometry": "road_profile",
     "visual_profile": "vegetation",
@@ -46,7 +51,10 @@ ORTHOGONAL_GROUP = {
     "phenology": "season",
     "bird": "season",
     "vegetation": "season",
+    "tree_species": "flora",
+    "historical_remnant": "history",
     "km_post": "infra",
+    "km_post_match": "infra",
     "road_profile": "infra",
     "traffic_noise": "infra",
     "place_name": "toponym",
@@ -62,9 +70,6 @@ ORTHOGONAL_GROUP = {
     "transport": "text",
     "units": "text",
 }
-
-DEFAULT_REGION = [56.0, 58.6]
-
 
 def _parse_date(value) -> date | None:
     if isinstance(value, datetime):
@@ -104,6 +109,9 @@ def build_context(profile: dict | None = None, duration: float = 0.0) -> dict:
         "region": list(region),
         "time_window": time_window,
         "duration": float(duration or 0.0),
+        # Необязательная плотность дорог по трём полосам региона:
+        # используется fallback_priors, если OSM-выгрузка доступна.
+        "road_density": profile.get("road_density"),
     }
 
 
@@ -211,9 +219,34 @@ def _implies(
     elif kind == "bird_species":
         implies.update({
             "species": details.get("scientific"),
-            "region": [54.0, 60.0],
+            "region": (
+                _region(details.get("latitude_band"))
+                or bird_range(details.get("scientific"))
+            ),
             "time": _time_from_details(details, context),
             "notes": details.get("label_ru") or details.get("scientific"),
+        })
+
+    elif kind == "tree_species":
+        implies.update({
+            "species": details.get("scientific"),
+            "region": (
+                _region(details.get("latitude_band"))
+                or tree_range(details.get("scientific"))
+                or context.get("region")
+            ),
+            "time": _time_from_details(details, context),
+            "notes": details.get("label_ru") or details.get("scientific"),
+        })
+
+    elif kind == "historical_remnant":
+        implies.update({
+            "region": context.get("region"),
+            "time": details.get("abandoned_window"),
+            "notes": (
+                details.get("note")
+                or "дерево в контуре строения: длительное запустение"
+            ),
         })
 
     elif kind == "km_post":
@@ -223,6 +256,18 @@ def _implies(
             "notes": (
                 f"дорога {details.get('road_ref') or '—'}, "
                 f"{details.get('km')} км"
+            ),
+        })
+
+    elif kind == "km_post_match":
+        implies.update({
+            "road_ref": details.get("road_ref"),
+            "km": details.get("km"),
+            "region": _region(details.get("region")),
+            "time": _time_from_details(details, context),
+            "notes": (
+                f"км-столб {details.get('road_ref') or '—'}, "
+                f"{details.get('km')} км сопоставлен с OSM"
             ),
         })
 
@@ -310,6 +355,24 @@ def _next_check(kind: str, details: dict, implies: dict) -> str:
         return (
             f"проверить ареал {implies.get('species') or 'вида'} "
             "и окно месяцев"
+        )
+
+    if kind == "tree_species":
+        return (
+            f"проверить ареал {implies.get('species') or 'породы'} "
+            "по лесоустроительным материалам"
+        )
+
+    if kind == "historical_remnant":
+        return (
+            "сверить с историческими картами и кадастром, "
+            "проверить отсутствие живой застройки в кандидатах"
+        )
+
+    if kind == "km_post_match":
+        return (
+            "проверить точку км-столба на карте и сверить "
+            "с соседними кадрами"
         )
 
     if kind in ("road_noise", "road_geometry"):

@@ -19,6 +19,8 @@ from typing import Callable
 import cv2
 import numpy as np
 
+from app.services import text_sources
+
 from app.utils.observations import observation
 from app.utils.timecodes import numeric_time
 
@@ -201,14 +203,9 @@ def _objects_by_time(visual_result: dict) -> dict:
 def _ocr_by_time(stages: dict) -> dict:
     """Разложить подтверждённые надписи OCR по таймкодам."""
 
-    stage = stages.get("ocr", {})
-
-    if stage.get("status") != "completed":
-        return {}
-
     collected = {}
 
-    for item in stage.get("observations") or []:
+    for item in text_sources.text_observations(stages):
         if item.get("review") == "rejected":
             continue
 

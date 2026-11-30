@@ -17,6 +17,7 @@ storage.resolve(artifact) по folder-relative ссылкам из stages.
 import unicodedata
 
 from app.storage import StorageService
+from app.services import text_sources
 from app.utils.errors import SkipStage
 
 
@@ -25,15 +26,16 @@ def extract_structure(
     stages: dict,
     progress,
 ) -> dict:
-    ocr_items = completed_observations(
-        stages,
-        "ocr",
-    )
+    ocr_items = [
+        item
+        for item in text_sources.frame_observations(stages)
+        if item.get("review") != "rejected"
+    ]
 
     if not ocr_items:
         raise SkipStage(
             "Нет распознанных кадров для поиска повторов. "
-            "Сначала выполните этап «Текст на кадрах»."
+            "Сначала выполните визуальный анализ с OCR."
         )
 
     progress(0, "Ищу повторяющиеся надписи")
@@ -137,9 +139,7 @@ def _unique_frames(
     frames = []
     seen = set()
 
-    result = stages.get("ocr", {}).get("result", {})
-
-    for entry in result.get("frames", []):
+    for entry in text_sources.frames(stages):
         artifact = entry.get("artifact")
 
         if not artifact or artifact in seen:

@@ -5,8 +5,9 @@
 запускает нужную функцию с подготовленными аргументами.
 
 Визуальные этапы консолидированы: visual_analysis объединяет
-метрики, семантику, YOLO и лица, place_profile — дорогу, геометрию,
-ориентиры, одометрию и BEV. location_prompt завершает цепочку.
+метрики, гео-улики, OCR, семантику и лица, place_profile — дорогу,
+геометрию, ориентиры, одометрию и BEV. location_prompt завершает
+цепочку.
 
 Все файловые операции этапов идут через StorageService — единую
 точку, которая знает раскладку папок задания. Этапы, которым файлы
@@ -28,7 +29,6 @@ from app.services.summarizationService.context import extract_structure
 from app.services.summarizationService.summary import extract_summary
 from app.services.summarizationService.video_structure import extract_video_structure
 from app.services.visualAnalysisService.stage import extract_visual_analysis
-from app.services.visyalInspectorService.ocr import extract_ocr
 from app.services.visyalInspectorService.scenes import extract_scenes
 from app.storage import StorageService
 
@@ -38,7 +38,6 @@ STAGES = (
     "scenes",
     "speech",
     "audio_structure",
-    "ocr",
     "structure",
     "visual_analysis",
     "place_profile",
@@ -89,15 +88,6 @@ def run_stage(
             storage,
             video,
             prepared,
-            progress,
-        ),
-
-        "ocr": lambda: extract_ocr(
-            storage,
-            video,
-            prepared["duration"],
-            stages,
-            options,
             progress,
         ),
 

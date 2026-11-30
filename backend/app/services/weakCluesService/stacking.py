@@ -12,11 +12,12 @@ min_frames, стек не строится.
 
 from __future__ import annotations
 
-from functools import lru_cache
 from pathlib import Path
 
 import cv2
 import numpy as np
+
+from app.services.visualAnalysisService import text as text_ocr
 
 
 MIN_FRAMES = 3
@@ -239,13 +240,10 @@ def stack_crops(
     return stack_images(crops, min_frames=min_frames)
 
 
-@lru_cache(maxsize=1)
 def ocr_reader():
-    """Ленивая загрузка EasyOCR (русский + английский)."""
+    """Ленивая загрузка общего RapidOCR (русский словарь)."""
 
-    import easyocr
-
-    return easyocr.Reader(["ru", "en"], gpu=False)
+    return text_ocr.engine()
 
 
 def read_stack(
@@ -259,26 +257,29 @@ def read_stack(
         return []
 
     try:
-        reader = ocr_reader()
-        recognized = reader.readtext(image)
+        recognized = text_ocr.recognize_image(image)
 
     except Exception:
         return []
 
     result = []
 
-    for polygon, text, score in recognized:
-        text = " ".join(str(text).split())
+    for item in recognized:
+        text = " ".join(str(item.get("text") or "").split())
+        score = float(item.get("score") or 0.0)
+        box = item.get("box")
 
-        if not text or float(score) < min_score:
+        if not text or score < min_score or box is None:
             continue
 
         result.append({
             "text": text,
-            "score": round(float(score), 3),
+            "score": round(score, 3),
             "polygon": [
-                [float(x), float(y)]
-                for x, y in polygon
+                [float(box[0]), float(box[1])],
+                [float(box[2]), float(box[1])],
+                [float(box[2]), float(box[3])],
+                [float(box[0]), float(box[3])],
             ],
         })
 

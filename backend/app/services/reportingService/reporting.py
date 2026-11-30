@@ -7,6 +7,7 @@ from urllib.parse import quote
 from app.services.geoInspectService.geo import extract_text_evidence
 from app.services.geoInspectService.geo_scene import build_geo_scenes
 from app.services.geoInspectService.geo_visual import verify_scene_visuals
+from app.services import text_sources
 from app.APIGateway.jobs import job_folder
 from app.services.mapService.map_query import generate_map_queries
 
@@ -119,11 +120,21 @@ def _coordinates(item):
 
 
 def _text_rows(stages):
-    for source in ("ocr", "speech"):
-        stage = _stage(stages, source)
-        all_items = _rows(stage.get("observations"))
+    streams = (
+        ("ocr", text_sources.text_observations(stages)),
+        (
+            "speech",
+            _rows(_stage(stages, "speech").get("observations")),
+        ),
+    )
+
+    for source, all_items in streams:
         if source == "speech" and not all_items:
-            all_items = _rows(_dict(stage.get("result")).get("segments"))
+            all_items = _rows(
+                _dict(
+                    _stage(stages, "speech").get("result")
+                ).get("segments")
+            )
         for item in all_items:
             if item.get("review") == "rejected":
                 continue

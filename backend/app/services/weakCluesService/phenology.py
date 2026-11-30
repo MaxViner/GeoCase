@@ -205,6 +205,46 @@ def band_for(latitude: float | None) -> tuple[int, int] | None:
     return None
 
 
+GRASS_GRADES: dict[str, str] = {
+    "none": "нет травы (снег или земля)",
+    "low": "низкая",
+    "medium": "средняя",
+    "high": "высокая",
+}
+
+
+def grass_grade_from_metrics(metrics: dict) -> dict:
+    """Словесная градация высоты травы по нижней трети кадра.
+
+    Это эвристика без модели: мелкая текстура и большая гладкая
+    площадь внизу — низкая трава; плотная мелкая текстура — высокая.
+    Число сантиметров намеренно не выдаётся.
+    """
+
+    snow = float(metrics.get("snow") or 0.0)
+    vegetation = float(metrics.get("vegetation") or 0.0)
+    texture = float(metrics.get("lower_texture") or 0.0)
+    smooth = float(metrics.get("smooth_lower") or 0.0)
+
+    if snow >= 15:
+        grade = "none"
+    elif vegetation < 3:
+        grade = "none"
+    elif texture < 7 or smooth > 45:
+        grade = "low"
+    elif texture < 15:
+        grade = "medium"
+    else:
+        grade = "high"
+
+    return {
+        "grade": grade,
+        "label": GRASS_GRADES[grade],
+        "lower_texture": texture,
+        "smooth_lower": smooth,
+    }
+
+
 def phase_from_metrics(metrics: dict) -> str:
     """Грубая стадия по доле вегетации и снега."""
 
@@ -255,6 +295,8 @@ def build_clue(
     *,
     leaf_pct: int | None = None,
     grass_h_cm: float | None = None,
+    grass_grade: str | None = None,
+    conflicts: list[dict] | None = None,
     notes: str = "",
     latitude: float | None = None,
     created_at=None,
@@ -279,20 +321,32 @@ def build_clue(
         if conflict:
             confidence *= 0.6
 
+    grass_text = ""
+
+    if grass_grade:
+        grass_text = (
+            f", трава: {GRASS_GRADES.get(grass_grade, grass_grade)}"
+        )
+    elif grass_h_cm is not None:
+        grass_text = f", трава ≈{grass_h_cm:g} см"
+
     text = (
         f"Фенология: {spec['label']}; "
         f"листва ≈{leaf_pct}%"
-        + (
-            f", трава ≈{grass_h_cm:g} см"
-            if grass_h_cm is not None
-            else ""
-        )
+        + grass_text
         + (
             f"; окно даты {window['start']}…{window['end']}"
             if window.get("start")
             else ""
         )
     )
+
+    if conflicts:
+        pairs = "; ".join(
+            f"{item.get('a')} против {item.get('b')}"
+            for item in conflicts
+        )
+        text += f"; конфликт фаз между кадрами: {pairs}"
 
     if conflict:
         text += "; дата файла вне окна — возможен конфликт"
@@ -315,6 +369,11 @@ def build_clue(
             "phase_label": spec["label"],
             "leaf_pct": leaf_pct,
             "grass_h_cm": grass_h_cm,
+            "grass_grade": grass_grade,
+            "grass_label": (
+                GRASS_GRADES.get(grass_grade) if grass_grade else None
+            ),
+            "conflicts": conflicts or [],
             "notes": notes or None,
             "date_window": [window.get("start"), window.get("end")],
             "latitude_band": window.get("band"),
@@ -334,6 +393,7 @@ def analyze_frames(
 
     phases: Counter = Counter()
     vegetation: list[float] = []
+    grass_grades: Counter = Counter()
     last_timestamp = 0.0
 
     for frame in frames:
@@ -343,6 +403,9 @@ def analyze_frames(
             continue
 
         phases[phase_from_metrics(metrics)] += 1
+        grass_grades[
+            grass_grade_from_metrics(metrics)["grade"]
+        ] += 1
         vegetation.append(float(metrics.get("vegetation") or 0.0))
         last_timestamp = float(frame.get("timestamp") or 0.0)
 
@@ -352,10 +415,14 @@ def analyze_frames(
     phase = phases.most_common(1)[0][0]
     mean_vegetation = sum(vegetation) / len(vegetation)
     leaf_pct = int(round(max(0.0, min(100.0, mean_vegetation * 3.0))))
+    grass_grade = grass_grades.most_common(1)[0][0] if grass_grades else None
+    conflicts = _phase_conflicts(phases)
 
     clue = build_clue(
         phase,
         leaf_pct=leaf_pct,
+        grass_grade=grass_grade,
+        conflicts=conflicts,
         created_at=created_at,
         latitude=latitude,
         timestamp=last_timestamp,
@@ -367,7 +434,31 @@ def analyze_frames(
         "phase_label": PHASES[phase]["label"],
         "frames": len(vegetation),
         "distribution": dict(phases),
+        "grass": dict(grass_grades),
+        "conflicts": conflicts,
     }
+
+
+def _phase_conflicts(phases: Counter) -> list[dict]:
+    """Зафиксировать снег и вегетацию в одном ролике, не усредняя."""
+
+    snow = int(phases.get("snow") or 0) + int(phases.get("bare") or 0)
+    green = (
+        int(phases.get("summer") or 0)
+        + int(phases.get("full_leaf") or 0)
+        + int(phases.get("leaf_out") or 0)
+    )
+
+    if not snow or not green:
+        return []
+
+    return [{
+        "a": "снег/без листвы",
+        "b": "вегетация",
+        "snow_frames": snow,
+        "green_frames": green,
+        "note": "кадры, вероятно, сняты в разные сезоны",
+    }]
 
 
 def temporal_conflict_clue(

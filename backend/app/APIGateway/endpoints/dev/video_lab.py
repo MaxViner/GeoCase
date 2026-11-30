@@ -254,35 +254,25 @@ def _analyze_frame_file(
 
 
 def _ocr_frame(frame_path: Path) -> dict:
-    from app.services.visyalInspectorService.ocr import ocr_reader
+    import numpy as np
+    from PIL import Image
 
-    reader = ocr_reader()
-    recognized = reader.readtext(
-        str(frame_path),
-    )
+    from app.services.visualAnalysisService import text
 
-    items = []
+    with Image.open(frame_path) as source:
+        array = np.asarray(source.convert("RGB"))
 
-    for polygon, text, score in recognized:
-        text = str(text).strip()
+    lines = text.recognize_image(array)
 
-        if not text:
-            continue
-
-        items.append({
-            "text": text,
-            "confidence": round(
-                float(score),
-                3,
-            ),
-            "polygon": [
-                [
-                    float(x),
-                    float(y),
-                ]
-                for x, y in polygon
-            ],
-        })
+    items = [
+        {
+            "text": item["text"],
+            "confidence": round(float(item["score"]), 3),
+            "box": item.get("box"),
+        }
+        for item in lines
+        if item.get("text")
+    ]
 
     return {
         "items": items,

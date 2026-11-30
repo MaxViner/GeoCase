@@ -1,21 +1,26 @@
 """Консолидированная стадия visual_analysis.
 
-Один проход по ключевым кадрам объединяет четыре бывших стадии:
+Один проход по ключевым кадрам объединяет пять бывших стадий:
 
 - visual_profile — метрики и словесное описание сцены;
-- scene_objects — семантическая разметка SegFormer (или эвристики);
 - object_detection — гео-улики Grounding DINO tiny + SAM2;
+- ocr — текст на кропах найденных объектов (RapidOCR);
+- scene_objects — семантическая разметка SegFormer (или эвристики);
 - faces — лица YuNet и анонимная кластеризация.
+
+Порядок важен: OCR идёт сразу после детекции и не декодирует видео
+заново — берёт уже сохранённые кадры и рамки объектов.
 
 Результат сохраняет старые имена полей (frames[*].metrics,
 frames[*].descriptors, frames[*].objects, profile, unique_objects,
 people), чтобы потребители могли перейти на новый ключ
 visual_analysis без потери данных. Новые поля — segments,
 geo_clues, frame_summary, detections (старый формат), counts,
-detector_error, face_available.
+text_observations, detector_error, face_available.
 
 Файловых артефактов стадия не создаёт: кадры уже лежат в
-runs/<run_id>/ и переиспользуются по artifact.
+runs/<run_id>/ и переиспользуются по artifact. OCR сохраняет только
+кропы распознанных надписей.
 """
 
 from __future__ import annotations
@@ -30,7 +35,12 @@ from app.services.mediaService.frames import (
     analysis_frame_count,
     stage_frames,
 )
-from app.services.visualAnalysisService import detection, faces, segmentation
+from app.services.visualAnalysisService import (
+    detection,
+    faces,
+    segmentation,
+    text,
+)
 from app.services.visualAnalysisService.metrics import (
     aggregate_profile,
     analyze_frame,
@@ -39,14 +49,18 @@ from app.services.visualAnalysisService.metrics import (
 )
 from app.services.weakCluesService import visual as weak_visual
 from app.storage import StorageService
+from app.utils.errors import PauseRequested
 from app.utils.observations import observation
 
 
-# Доли прогресса подэтапов, как в ТЗ.
+# Доли прогресса подэтапов, как в ТЗ:
+# метрики 15, детекция 45, OCR 10, сегментация 20, лица 5, сводка 5.
 METRICS_SHARE = 15.0
-DETECTION_SHARE = 50.0
-SEGMENTATION_SHARE = 30.0
+DETECTION_SHARE = 45.0
+OCR_SHARE = 10.0
+SEGMENTATION_SHARE = 20.0
 FACES_SHARE = 5.0
+SUMMARY_SHARE = 5.0
 
 # Детекция гео-улик теперь включает и SAM2, поэтому её доля
 # прогресса остаётся самой большой.
@@ -160,11 +174,27 @@ def extract_visual_analysis(
     timings["geo_clues"] = _elapsed_ms(started)
 
     started = time.perf_counter()
+    text_result = _run_text(
+        analyzed,
+        storage,
+        options,
+        progress,
+        duration,
+    )
+    timings["ocr"] = _elapsed_ms(started)
+
+    for index, frame in enumerate(analyzed):
+        raw = text_result.get("raw") or []
+        frame["text_observations"] = (
+            raw[index] if index < len(raw) else []
+        )
+
+    started = time.perf_counter()
     segments_result = segmentation.extract_segments(
         analyzed,
         _scaled(
             progress,
-            METRICS_SHARE + DETECTION_SHARE,
+            METRICS_SHARE + DETECTION_SHARE + OCR_SHARE,
             SEGMENTATION_SHARE,
         ),
     )
@@ -194,7 +224,8 @@ def extract_visual_analysis(
 
         for index, frame in enumerate(analyzed):
             progress(
-                METRICS_SHARE + DETECTION_SHARE + SEGMENTATION_SHARE
+                METRICS_SHARE + DETECTION_SHARE + OCR_SHARE
+                + SEGMENTATION_SHARE
                 + index / total * FACES_SHARE,
                 f"Поиск лиц: кадр {index + 1} из {len(analyzed)}",
             )
@@ -221,7 +252,11 @@ def extract_visual_analysis(
     timings["faces"] = _elapsed_ms(started)
 
     started = time.perf_counter()
-    progress(95, "Фенология и стек повторяющихся объектов")
+    progress(
+        METRICS_SHARE + DETECTION_SHARE + OCR_SHARE
+        + SEGMENTATION_SHARE + FACES_SHARE,
+        "Фенология и стек повторяющихся объектов",
+    )
 
     weak = weak_visual.analyze(
         analyzed,
@@ -258,6 +293,16 @@ def extract_visual_analysis(
         "detections_total": sum(
             len(frame["detections"]) for frame in analyzed
         ),
+        "text_fragments": int(
+            (text_result.get("counts") or {}).get(
+                "text_fragments",
+                0,
+            )
+        ),
+        "text_objects": len(text_result.get("observations") or []),
+        "frames_with_text": sum(
+            bool(frame.get("text_observations")) for frame in analyzed
+        ),
         "faces_total": face_total,
         "unique_classes": len(
             {item["label"] for item in unique_objects}
@@ -274,6 +319,7 @@ def extract_visual_analysis(
         face_available,
         face_total,
     )
+    observations.extend(text_result.get("observations") or [])
 
     progress(100, "Визуальный анализ завершён")
 
@@ -297,6 +343,12 @@ def extract_visual_analysis(
         "stacked_readings": weak.get("stacked_readings") or [],
         "km_post_clues": weak.get("km_post_clues") or [],
         "weak_clue_errors": weak.get("stack_errors") or [],
+        "text_observations": text_result.get("observations") or [],
+        "text_fragments": counts["text_fragments"],
+        "text_fallback": bool(text_result.get("fallback")),
+        "text_note": text_result.get("note") or None,
+        "text_error": text_result.get("error") or None,
+        "text_errors": text_result.get("errors") or [],
         "observations": observations,
         "counts": counts,
         "timings_ms": timings,
@@ -329,10 +381,12 @@ def extract_visual_analysis(
         "frames_with_faces": sum(
             bool(frame["faces"]) for frame in analyzed
         ),
-        "note": (
+        "note": _merge_note(
             "Метрики, семантическая разметка, гео-улики "
-            "(Grounding DINO + SAM2) и лица собраны в один проход. "
-            "Это визуальные улики, а не подтверждённые координаты."
+            "(Grounding DINO + SAM2), текст на кропах и лица "
+            "собраны в один проход. Это визуальные улики, а не "
+            "подтверждённые координаты.",
+            text_result.get("note"),
         ),
     }
 
@@ -528,3 +582,62 @@ def _elapsed_ms(started: float) -> int:
     """Перевести прошедшее время в целые миллисекунды."""
 
     return int(round((time.perf_counter() - started) * 1000))
+
+
+def _run_text(
+    frames: list[dict],
+    storage: StorageService,
+    options: dict,
+    progress: Callable[[float, str], None],
+    duration: float,
+) -> dict:
+    """Запустить OCR как подэтап, не роняя стадию из-за модели."""
+
+    empty = {
+        "observations": [],
+        "raw": [],
+        "counts": {
+            "text_fragments": 0,
+            "text_objects": 0,
+            "frames_checked": 0,
+            "frames_total": len(frames),
+            "frames_with_text": 0,
+        },
+        "fallback": False,
+        "note": "",
+        "error": None,
+        "errors": [],
+    }
+
+    start = METRICS_SHARE + DETECTION_SHARE
+
+    if not options.get("ocr", True):
+        progress(start + OCR_SHARE, "Текст на кадрах отключён")
+        return empty
+
+    try:
+        return text.run(
+            frames,
+            storage,
+            _scaled(progress, start, OCR_SHARE),
+            detector_error=detection.detector_error(),
+            duration=duration,
+        )
+
+    except PauseRequested:
+        raise
+
+    except Exception as error:  # noqa: BLE001
+        empty["error"] = str(error)[:500]
+        empty["note"] = "OCR пропущен: подэтап завершился ошибкой."
+
+        return empty
+
+
+def _merge_note(base: str, extra: str | None) -> str:
+    extra = str(extra or "").strip()
+
+    if not extra:
+        return base
+
+    return f"{base} {extra}"

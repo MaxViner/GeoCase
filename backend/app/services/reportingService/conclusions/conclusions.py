@@ -30,6 +30,7 @@ def render_hypothesis(hypothesis: dict, index: int) -> str:
     confidence = _percent(hypothesis.get("confidence"))
     support = hypothesis.get("support") or []
     contradict = hypothesis.get("contradict") or []
+    conflicts = hypothesis.get("conflicts") or []
     missing = hypothesis.get("missing") or []
     next_check = hypothesis.get("next_check") or "сверить с картой"
 
@@ -38,12 +39,22 @@ def render_hypothesis(hypothesis: dict, index: int) -> str:
         "априор региона, сезона и контекста",
     )
     lines = [
-        f"{index}. [{confidence}] {statement}",
+        (
+            f"{index}. [{confidence} — оценка уверенности движка] "
+            f"{statement}"
+        ),
         f"   Подтверждает: {support_text}",
     ]
 
     if contradict:
         lines.append(f"   Противоречит: {_bullet(contradict, '—')}")
+
+    for conflict in conflicts:
+        lines.append(
+            "   Конфликт: "
+            f"{conflict.get('support', '—')} против "
+            f"{conflict.get('contradict', '—')}"
+        )
 
     if missing:
         lines.append(f"   Не хватает: {', '.join(missing)}")

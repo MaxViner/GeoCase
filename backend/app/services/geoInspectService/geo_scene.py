@@ -58,14 +58,9 @@ def _visual_frames(stages):
         if _result(stages, "place_profile")
         else "landmarks"
     )
-    for stage_name in ("ocr", visual_stage, landmark_stage):
+    for stage_name in (visual_stage, landmark_stage):
         stage = stages.get(stage_name) or {}
         if not isinstance(stage, dict) or stage.get("status") not in ("completed", "partial"):
-            continue
-        if stage_name != "ocr" and any(
-            isinstance(item, dict) and item.get("review") == "rejected"
-            for item in _records(stage.get("observations"))
-        ):
             continue
         result = _result(stages, stage_name)
         frames = result.get("geometry_frames") if stage_name == "place_profile" else result.get("frames")

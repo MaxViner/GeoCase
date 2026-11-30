@@ -2,7 +2,8 @@
 
 Считает равномерные моменты времени, добавляет середины найденных
 сцен и убирает слишком близкие дубли. Один и тот же набор кадров
-используют OCR, визуальный профиль, объекты и геометрия дороги.
+используют визуальный анализ и геометрия дороги; визуальный анализ
+дополнительно переиспользуется профилем места по artifact.
 """
 
 from pathlib import Path
@@ -126,34 +127,6 @@ def _thin(times: list[float]) -> list[float]:
     return result
 
 
-def ocr_frames(folder: Path, stages: dict) -> list[dict]:
-    stage = stages.get("ocr", {})
-
-    if stage.get("status") != "completed":
-        return []
-
-    frames = []
-
-    for item in stage.get("result", {}).get("frames", []):
-        artifact = item.get("artifact")
-
-        if not artifact:
-            continue
-
-        path = folder / artifact
-
-        if not path.is_file():
-            continue
-
-        frames.append({
-            "timestamp": float(item.get("timestamp", 0.0)),
-            "artifact": artifact,
-            "path": path,
-        })
-
-    return frames
-
-
 def stage_frames(
     folder: Path,
     run_folder: Path,
@@ -163,12 +136,7 @@ def stage_frames(
     count: int,
     prefix: str = "frame",
 ) -> list[dict]:
-    """Переиспользует кадры OCR либо извлекает собственные."""
-
-    frames = ocr_frames(folder, stages)
-
-    if frames:
-        return frames[: max(1, int(count))]
+    """Извлечь кадры стадии."""
 
     saved = []
 

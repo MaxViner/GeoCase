@@ -10,6 +10,7 @@ storage принимается для единообразия сигнатур 
 """
 
 from app.storage import StorageService
+from app.services import text_sources
 from app.services.audioService.text import (
     best_sentences,
     keyword_set,
@@ -142,14 +143,9 @@ def _speech_segments(stages: dict) -> list[dict]:
 
 
 def _ocr_text(stages: dict) -> str:
-    stage = stages.get("ocr", {})
-
-    if stage.get("status") != "completed":
-        return ""
-
     values = []
 
-    for item in stage.get("observations") or []:
+    for item in text_sources.text_observations(stages):
         if item.get("review") == "rejected":
             continue
 
