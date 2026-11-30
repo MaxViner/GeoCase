@@ -495,7 +495,7 @@ async def analyze_frame_endpoint(
 async def analyze_scenes(
     lab_id: str,
 ) -> dict:
-    from app.services.visyalInspectorService.scenes import extract_scenes
+    from app.services.visualInspectorService.scenes import extract_scenes
 
     data = _lab_json(lab_id)
     folder = _lab_dir(lab_id)

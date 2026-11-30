@@ -46,11 +46,15 @@ export default function Timeline({
 
 
       {observations
-        .filter((item) => item.source === "ocr")
+        .filter((item) => (
+          item.source === "ocr"
+          || item.data?.kind === "text_observation"
+          || item.extractor === "rapidocr"
+        ))
         .map((item) => (
           <button
             key={item.id}
-            className={`marker marker-${item.source}`}
+            className="marker marker-ocr"
             style={{ left: `${position(item.start)}%` }}
             title={`${formatTime(item.start)}: ${item.text}`}
             onClick={() => onSeek(item.start)}

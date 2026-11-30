@@ -10,60 +10,93 @@ from typing import Any, Literal
 from uuid import uuid4
 
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    create_model,
+    model_validator,
+)
+
+from app.parameters import BY_ID, PARAMETERS
 
 
+def _annotation(parameter):
+    if parameter.kind == "bool":
+        return bool
 
-class AnalyzeOptions(BaseModel):
-    model_config = ConfigDict(
-        extra="forbid",
+    if parameter.kind == "int":
+        return int
+
+    values = tuple(
+        choice["value"]
+        for choice in parameter.choices
+        if choice["value"] is not None
     )
+    literal = Literal[values]
+
+    if any(choice["value"] is None for choice in parameter.choices):
+        return literal | None
+
+    return literal
 
 
+def _field(parameter):
+    if parameter.kind == "int":
+        return (
+            _annotation(parameter),
+            Field(
+                default=parameter.default,
+                ge=parameter.minimum,
+                le=parameter.maximum,
+            ),
+        )
 
-    metadata: bool = True
-    speech: bool = True
-    ocr: bool = True
-    visual_analysis: bool = True
-    place_profile: bool = True
-    location_evidence: bool = True
-    audio_structure: bool = True
-    structure: bool = True
-    summary: bool = True
-    video_structure: bool = True
-    location_prompt: bool = True
-
-    # Старые имена оставлены для совместимости с существующими
-    # клиентами и job.json; новые этапы читают их как fallback.
-    scene_objects: bool = True
-    faces: bool = True
-    visual_profile: bool = True
-    road_geometry: bool = True
-    comprehension: bool = True
-    landmarks: bool = True
-    ai_prompt: bool = True
+    return (_annotation(parameter), parameter.default)
 
 
+def _validate_dependencies(self):
+    """Отключить зависимый подэтап или объяснить конфликт.
 
-    language: str | None = Field(
-        default=None,
-        max_length=16,
-    )
+    Если пользователь явно включил подэтап при выключенном этапе —
+    это ошибка 400. Если подэтап просто остался по умолчанию —
+    выключаем его молча, чтобы старые клиенты не ломались.
+    """
+
+    for parameter in PARAMETERS:
+        dependency = parameter.depends_on
+
+        if not dependency:
+            continue
+
+        if parameter.id not in self.model_fields_set:
+            if not getattr(self, dependency):
+                setattr(self, parameter.id, False)
+
+            continue
+
+        if getattr(self, parameter.id) and not getattr(self, dependency):
+            raise ValueError(
+                f"Параметр «{parameter.label}» несовместим с выключенным "
+                f"«{BY_ID[dependency].label}»."
+            )
+
+    return self
 
 
-    max_frames: int = Field(
-        default=500,
-        ge=1,
-        le=2000,
-    )
-
-
-    whisper_model: Literal[
-        "tiny",
-        "base",
-        "small",
-        "medium",
-    ] = "small"
+AnalyzeOptions = create_model(
+    "AnalyzeOptions",
+    __config__=ConfigDict(extra="forbid"),
+    __validators__={
+        "validate_dependencies": model_validator(mode="after")(
+            _validate_dependencies
+        ),
+    },
+    **{
+        parameter.id: _field(parameter)
+        for parameter in PARAMETERS
+    },
+)
 
 
 
@@ -104,6 +137,7 @@ class Observation(BaseModel):
         "visual_analysis",
         "place_profile",
         "location_prompt",
+        "map_localization",
         "odometry",
         "bev",
     ]

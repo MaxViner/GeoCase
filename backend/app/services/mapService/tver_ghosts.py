@@ -29,14 +29,14 @@ from threading import RLock
 from typing import Callable
 
 from app.config import DATA_DIR
-from backend.app.services.ghostMapService.common.http import (
+from app.services.ghostMapService.common.http import (
     HttpError,
     request_json,
     request_text,
 )
-from backend.app.services.ghostMapService.common.matching import best_match
-from backend.app.services.ghostMapService.common.textnorm import normalize_name
-from backend.app.services.ghostMapService.common.ttl_cache import TTLCache
+from app.services.ghostMapService.common.matching import best_match
+from app.services.ghostMapService.common.textnorm import normalize_name
+from app.services.ghostMapService.common.ttl_cache import TTLCache
 
 
 ROOT = Path(

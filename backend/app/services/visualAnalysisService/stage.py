@@ -33,6 +33,7 @@ from PIL import Image
 
 from app.services.mediaService.frames import (
     analysis_frame_count,
+    selection_frames,
     stage_frames,
 )
 from app.services.visualAnalysisService import (
@@ -85,15 +86,23 @@ def extract_visual_analysis(
 
     count = analysis_frame_count(options)
 
-    frames = stage_frames(
-        folder=storage.folder,
-        run_folder=storage.run_dir,
-        video=video,
-        duration=duration,
-        stages=stages,
-        count=count,
-        prefix="visual",
-    )
+    frames = selection_frames(stages, storage)
+
+    if frames:
+        progress(
+            0,
+            f"Кадры взяты из автоотбора: {len(frames)}",
+        )
+    else:
+        frames = stage_frames(
+            folder=storage.folder,
+            run_folder=storage.run_dir,
+            video=video,
+            duration=duration,
+            stages=stages,
+            count=count,
+            prefix="visual",
+        )
 
     if not frames:
         raise RuntimeError(

@@ -16,11 +16,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from threading import RLock
 
-from fastapi import HTTPException
-
 from app.config import DATA_DIR, STAGE_WEIGHTS
+from app.parameters import BY_STAGE
 from app.storage import StorageService
-from app.utils.errors import JobError
+from app.utils.errors import JobError, JobNotFound
 
 
 DATA = DATA_DIR
@@ -40,15 +39,12 @@ def now() -> str:
 def _storage(job_id: str) -> StorageService:
     """Нормализует job_id (UUID-валидация) и отдаёт сервис задания.
 
-    Невалидный id → HTTPException(404), как и раньше в job_folder.
+    Невалидный id → JobNotFound (API отдаёт 404).
     """
     try:
         return StorageService.for_job(job_id)
     except ValueError:
-        raise HTTPException(
-            404,
-            "Задание не найдено.",
-        ) from None
+        raise JobNotFound("Задание не найдено.") from None
 
 
 def job_folder(job_id: str) -> Path:
@@ -60,10 +56,7 @@ def load_job(job_id: str) -> dict:
         path = _storage(job_id).job_json
 
         if not path.is_file():
-            raise HTTPException(
-                404,
-                "Задание не найдено.",
-            )
+            raise JobNotFound("Задание не найдено.")
 
         with path.open(
             "r",
@@ -260,27 +253,14 @@ def stage_enabled(
             return bool(options["location_prompt"])
         return bool(options.get("ai_prompt", True))
 
-    option_map = {
-        "metadata": "metadata",
-        "speech": "speech",
-        "ocr": "ocr",
-        "location_evidence": "location_evidence",
-        "audio_structure": "audio_structure",
-        "structure": "structure",
-        "summary": "summary",
-        "video_structure": "video_structure",
-        "visual": "visual",
-        "audio_events": "audio_events",
-    }
+    parameter = BY_STAGE.get(stage)
 
-    if stage not in option_map:
+    if parameter is None:
         return True
-
-    option_name = option_map[stage]
 
     return bool(
         options.get(
-            option_name,
-            True,
+            parameter.id,
+            parameter.default,
         )
     )

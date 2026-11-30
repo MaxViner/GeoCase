@@ -7,7 +7,7 @@ transformers. Она тяжёлая, поэтому импортируется �
 цвету и текстуре.
 
 Модуль самодостаточен: не импортирует старые
-visyalInspectorService.scene_objects / visual_profile, чтобы те
+visualInspectorService.scene_objects / visual_profile, чтобы те
 можно было удалить без регрессии visual_analysis.
 """
 

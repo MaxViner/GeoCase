@@ -10,8 +10,8 @@ from fastapi import (
 from fastapi.responses import FileResponse
 
 
-from app.APIGateway.jobs import load_job
-from app.services.visyalInspectorService.keyframes import (
+from app.core.jobs import load_job
+from app.services.visualInspectorService.keyframes import (
     collect_frames,
     group_frames,
     scene_intervals,

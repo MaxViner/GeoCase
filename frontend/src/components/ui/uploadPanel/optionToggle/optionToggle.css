@@ -28,6 +28,18 @@
 }
 
 
+.option-toggle.is-disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+
+.option-toggle.is-disabled:hover {
+    border-color: rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.03);
+}
+
+
 .option-toggle input {
     position: absolute;
     opacity: 0;

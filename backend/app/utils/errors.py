@@ -11,6 +11,18 @@ class JobError(Exception):
     """Ошибка состояния или выполнения задания."""
 
 
+class JobNotFound(JobError):
+    """Задание или этап не найдены (API отдаёт 404)."""
+
+
+class JobRejected(JobError):
+    """Некорректный запрос к заданию (API отдаёт 400)."""
+
+
+class JobConflict(JobError):
+    """Действие конфликтует с состоянием задания (API отдаёт 409)."""
+
+
 class SkipStage(Exception):
     """Этап должен быть пропущен без пометки как failed."""
 

@@ -574,21 +574,28 @@ function ScenesTab({ job, onSeek }) {
 
 
 function OcrTab({ job, onSeek }) {
-    const stage = job?.stages?.ocr;
+    const stage = job?.stages?.visual_analysis || job?.stages?.ocr;
     const [page, setPage] = useState(1);
 
     const items = useMemo(() => {
-        const list = stage?.observations;
-
-        if (!Array.isArray(list)) {
+        if (!stage) {
             return [];
         }
+
+        const aggregated = stage?.result?.text_observations;
+        const list = Array.isArray(aggregated) && aggregated.length
+            ? aggregated
+            : (stage.observations || []).filter(
+                (item) => item?.data?.kind === "text_observation"
+                    || item?.extractor === "rapidocr"
+                    || stage === job?.stages?.ocr,
+            );
 
         return list
             .filter((item) => item && item.text)
             .slice()
             .sort((a, b) => (Number(a.start) || 0) - (Number(b.start) || 0));
-    }, [stage]);
+    }, [stage, job?.stages?.ocr]);
 
     useEffect(() => {
         setPage(1);
@@ -715,7 +722,9 @@ export default function VisualAnalysisPanel({ job, onSeek }) {
     const counts = result.counts || {};
 
     const sceneCount = job?.stages?.scenes?.result?.scene_count ?? 0;
-    const textCount = job?.stages?.ocr?.observations?.length ?? 0;
+    const textCount = Array.isArray(result.text_observations)
+        ? result.text_observations.length
+        : (job?.stages?.ocr?.observations?.length ?? 0);
     const frameCount = counts.frames ?? result.successful_frames ?? 0;
 
     const summary = [];

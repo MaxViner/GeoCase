@@ -6,12 +6,16 @@
 
 import uvicorn
 
-from .APIGateway.server import appServer
+from app.api.server import appServer
+
+
+# ASGI-объект для `uvicorn app.main:app` (Docker и внешние запуски).
+app = appServer
 
 
 def main() -> None:
     uvicorn.run(
-        "app.APIGateway.server:appServer",
+        "app.api.server:appServer",
         host="127.0.0.1",
         port=8000,
         reload=False,

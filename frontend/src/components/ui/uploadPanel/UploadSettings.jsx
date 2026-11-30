@@ -1,56 +1,96 @@
-const MIN_FRAMES = 1;
-const MAX_FRAMES = 1500;
+function EnumField({ parameter, options, onChange }) {
+    const current = String(options[parameter.id] ?? "");
 
-export default function UploadSettings({ options, onChange }) {
+    return (
+        <label>
+            {parameter.label}
+
+            <select
+                value={current}
+                onChange={(event) => {
+                    const choice = (parameter.choices || []).find(
+                        (item) => String(item.value ?? "") === event.target.value,
+                    );
+
+                    onChange(
+                        parameter.id,
+                        choice ? choice.value : null,
+                    );
+                }}
+            >
+                {(parameter.choices || []).map((choice) => (
+                    <option
+                        key={String(choice.value ?? "")}
+                        value={String(choice.value ?? "")}
+                    >
+                        {choice.label}
+                    </option>
+                ))}
+            </select>
+        </label>
+    );
+}
+
+
+function IntField({ parameter, options, onChange }) {
+    return (
+        <label>
+            {parameter.label} (
+            {parameter.minimum ?? 0}–{parameter.maximum ?? "∞"})
+
+            <input
+                type="number"
+                min={parameter.minimum}
+                max={parameter.maximum}
+                step={parameter.step ?? 1}
+                required
+                value={options[parameter.id] ?? ""}
+                onChange={(event) => {
+                    const { value, valueAsNumber } = event.currentTarget;
+
+                    onChange(
+                        parameter.id,
+                        value === "" ? "" : valueAsNumber,
+                    );
+                }}
+            />
+        </label>
+    );
+}
+
+
+export default function UploadSettings({
+    options,
+    parameters = [],
+    onChange,
+}) {
     return (
         <div className="form-grid">
-            <label>
-                Кадров для анализа (1–1500)
-                <input
-                    type="number"
-                    min={MIN_FRAMES}
-                    max={MAX_FRAMES}
-                    step={1}
-                    required
-                    value={options.max_frames}
-                    onChange={(event) => {
-                        const { value, valueAsNumber } = event.currentTarget;
-                        onChange(
-                            "max_frames",
-                            value === "" ? "" : valueAsNumber,
-                        );
-                    }}
-                />
-            </label>
+            {parameters.map((parameter) => {
+                if (parameter.kind === "int") {
+                    return (
+                        <IntField
+                            key={parameter.id}
+                            parameter={parameter}
+                            options={options}
+                            onChange={onChange}
+                        />
+                    );
+                }
 
-            <label>
-                Язык речи
-                <select
-                    value={options.language || ""}
-                    onChange={(event) =>
-                        onChange("language", event.target.value || null)
-                    }
-                >
-                    <option value="">Автоматически</option>
-                    <option value="ru">Русский</option>
-                    <option value="en">Английский</option>
-                </select>
-            </label>
+                if (parameter.kind === "enum") {
+                    return (
+                        <EnumField
+                            key={parameter.id}
+                            parameter={parameter}
+                            options={options}
+                            onChange={onChange}
+                        />
+                    );
+                }
 
-            <label>
-                Модель Whisper
-                <select
-                    value={options.whisper_model}
-                    onChange={(event) =>
-                        onChange("whisper_model", event.target.value)
-                    }
-                >
-                    <option value="tiny">tiny</option>
-                    <option value="base">base</option>
-                    <option value="small">small</option>
-                    <option value="medium">medium</option>
-                </select>
-            </label>
+                return null;
+            })}
         </div>
     );
 }

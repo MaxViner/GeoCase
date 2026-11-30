@@ -17,6 +17,7 @@ from typing import Callable
 from app.storage import StorageService
 from app.utils.errors import SkipStage
 from app.services.mediaService.ffmpeg import extract_audio
+from app.services.audioService.asr_filter import filter_segments
 from app.services.audioService.voice import assign_speakers
 from app.utils.observations import observation
 from app.utils.packages import package_version
@@ -104,8 +105,20 @@ def extract_speech(
             "start": round(start, 3),
             "end": round(end, 3),
             "text": text,
+            "avg_logprob": round(
+                float(getattr(segment, "avg_logprob", 0) or 0),
+                3,
+            ),
+            "no_speech_prob": round(
+                float(getattr(segment, "no_speech_prob", 0) or 0),
+                3,
+            ),
             **_words(segment, offset, duration),
         })
+
+    progress(98.0, "Отсеиваю шум и галлюцинации распознавания")
+
+    speech_segments, asr_filter = filter_segments(speech_segments)
 
     progress(100.0, "Распознавание речи завершено")
 
@@ -131,6 +144,8 @@ def extract_speech(
         "segments": speech_segments,
         "speakers": speakers,
         "speaker_method": speaker_method,
+        "asr_filter": asr_filter,
+        "note": asr_filter.get("note") or None,
         "observations": observations,
     }
 

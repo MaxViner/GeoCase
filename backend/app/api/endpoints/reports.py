@@ -12,7 +12,7 @@ from fastapi.responses import (
     Response,
 )
 
-from app.APIGateway.jobs import (
+from app.core.jobs import (
     LOCK,
     load_job,
 )

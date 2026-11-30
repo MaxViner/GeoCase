@@ -8,7 +8,7 @@ from app.services.geoInspectService.geo import extract_text_evidence
 from app.services.geoInspectService.geo_scene import build_geo_scenes
 from app.services.geoInspectService.geo_visual import verify_scene_visuals
 from app.services import text_sources
-from app.APIGateway.jobs import job_folder
+from app.core.jobs import job_folder
 from app.services.mapService.map_query import generate_map_queries
 
 

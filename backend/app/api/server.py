@@ -9,31 +9,39 @@ import logging
 
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 
 
-from app.APIGateway.executor import PAUSED_JOBS, POOL
-from app.APIGateway.jobs import (
+from app.core.executor import PAUSED_JOBS, POOL
+from app.core.jobs import (
     DATA,
     load_job,
     save_job,
 )
-from app.APIGateway.endpoints import (
+from app.api.endpoints import (
     ai_router,
     artifact_router,
     geo_research_router,
     ghost_map_router,
     health_router,
     job_router,
+    map_search_router,
     observation_router,
     odometry_lab_router,
+    option_router,
     report_router,
     dev_services_router,
     video_lab_router,
 )
-from app.APIGateway.test_endpoints import (
+from app.api.test_endpoints import (
     geo_clue_router,
     test_router,
+)
+from app.utils.errors import (
+    JobConflict,
+    JobNotFound,
+    JobRejected,
 )
 
 
@@ -118,13 +126,37 @@ appServer = FastAPI(
 )
 
 
+def _error_response(status_code: int, error: Exception) -> JSONResponse:
+    return JSONResponse(
+        status_code=status_code,
+        content={"detail": str(error)},
+    )
+
+
+@appServer.exception_handler(JobNotFound)
+async def _job_not_found(request: Request, error: JobNotFound):
+    return _error_response(404, error)
+
+
+@appServer.exception_handler(JobRejected)
+async def _job_rejected(request: Request, error: JobRejected):
+    return _error_response(400, error)
+
+
+@appServer.exception_handler(JobConflict)
+async def _job_conflict(request: Request, error: JobConflict):
+    return _error_response(409, error)
+
+
 appServer.include_router(health_router)
 appServer.include_router(job_router)
+appServer.include_router(option_router)
 appServer.include_router(artifact_router)
 appServer.include_router(observation_router)
 appServer.include_router(report_router)
 appServer.include_router(ai_router)
 appServer.include_router(geo_research_router)
+appServer.include_router(map_search_router)
 appServer.include_router(ghost_map_router)
 
 # Тестовые роутеры подключены всегда, но сами отдают 404, пока

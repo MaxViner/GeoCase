@@ -107,7 +107,7 @@ def test_second_generation_is_rejected(monkeypatch, tmp_path):
 def test_generate_rejects_unknown_uyezd():
     from fastapi.testclient import TestClient
 
-    from app.APIGateway.server import appServer
+    from app.api.server import appServer
 
     with TestClient(appServer) as client:
         response = client.post(
@@ -122,8 +122,8 @@ def test_generate_rejects_unknown_uyezd():
 def test_roads_reports_overpass_failure(monkeypatch):
     from fastapi.testclient import TestClient
 
-    from app.APIGateway.endpoints import ghost_map as endpoint
-    from app.APIGateway.server import appServer
+    from app.api.endpoints import ghost_map as endpoint
+    from app.api.server import appServer
 
     def unavailable(bbox):
         raise core.GhostMapError("Overpass недоступен: нет ответа")

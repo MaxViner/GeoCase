@@ -14,6 +14,7 @@ import json
 import re
 from collections import Counter
 
+from app.config import ASR_UNCERTAIN_FACTOR, UNVERIFIED_CLUE_FACTOR
 from app.storage import StorageService
 from app.services import text_sources
 from app.services.geoInspectService.geo import (
@@ -21,6 +22,7 @@ from app.services.geoInspectService.geo import (
     extract_text_evidence,
     summarize,
 )
+from app.services.geoInspectService.place_validation import NominatimValidator
 from app.services.evidence.contract import enrich_evidence
 from app.services.weakCluesService import collect_weak_clues
 from app.utils.observations import observation
@@ -44,6 +46,7 @@ def extract_location_evidence(
 
     evidence = []
     origins = _text_origins(stages)
+    validator = NominatimValidator()
 
     for index, (item, source_name) in enumerate(origins):
         if index % 20 == 0:
@@ -64,6 +67,7 @@ def extract_location_evidence(
                 "frame_artifact"
             )
             found["origin_observation_id"] = item.get("id")
+            _validate_place(found, item, validator)
             evidence.append(found)
 
     progress(40, "Добавляю GPS и сведения об устройстве")
@@ -134,12 +138,114 @@ def extract_location_evidence(
     if km_note:
         note = f"{note} {km_note}"
 
+    validation_note = validator.note()
+
+    if validation_note:
+        note = f"{note} {validation_note}"
+
     return {
         "dossier": dossier,
         "artifact": storage.relative(dossier_path),
         "observations": observations,
         "note": note,
     }
+
+
+def _validate_place(found: dict, item: dict, validator: NominatimValidator) -> None:
+    """Сверить топоним/адрес со справочником до заведения улики.
+
+    Подтверждённое место получает точность и координаты. Неизвестное
+    перестаёт быть топонимом (тип ``text``), чтобы не порождать
+    гипотезу R2. При недоступности Nominatim улика сохраняется, но с
+    пониженным весом и пометкой «не проверено».
+    """
+
+    if found.get("kind") not in ("place_mention", "address"):
+        return
+
+    details = found.setdefault("details", {})
+    query = str(
+        details.get("place")
+        or found.get("text")
+        or ""
+    ).strip()
+    result = validator.validate(query)
+    status = result.get("status")
+    uncertain = bool(item.get("uncertain")) or _uncertain_segments(item)
+    factor = ASR_UNCERTAIN_FACTOR if uncertain else 1.0
+    base = float(found.get("confidence", 0.0))
+
+    if status == "confirmed":
+        details["validation"] = "confirmed"
+        details["precision"] = result.get("precision")
+        details["latitude"] = result.get("lat")
+        details["longitude"] = result.get("lon")
+        details["display_name"] = result.get("display_name")
+        found["confidence"] = round(
+            min(0.95, base * factor + 0.2),
+            3,
+        )
+        return
+
+    if status == "unknown":
+        details["validation"] = "unknown"
+        details["validation_note"] = (
+            "топоним не найден в справочнике, гипотеза R2 не строится"
+        )
+        found["kind"] = "text"
+        found["label"] = "Непроверенное упоминание места"
+        found["confidence"] = round(base * factor * 0.5, 3)
+        return
+
+    _mark_unvalidated(found, item)
+    details["validation_note"] = (
+        "Nominatim недоступен, место не проверено: "
+        + str(result.get("reason") or "нет ответа")
+    )
+
+
+def _mark_unvalidated(found: dict, item: dict) -> None:
+    """Понизить вес топонима/адреса, который ещё ничем не подтверждён.
+
+    Речь с низкой уверенностью и любой текст до сверки со справочником
+    (P0-4 Nominatim) не может весить как проверенная улика. Улику не
+    выбрасываем: снижаем confidence и ставим явную пометку.
+    """
+
+    if found.get("kind") not in ("place_mention", "address"):
+        return
+
+    uncertain = bool(item.get("uncertain")) or _uncertain_segments(item)
+    factor = UNVERIFIED_CLUE_FACTOR
+
+    if uncertain:
+        factor *= ASR_UNCERTAIN_FACTOR
+
+    found["confidence"] = round(
+        float(found.get("confidence", 0.0)) * factor,
+        3,
+    )
+
+    details = found.setdefault("details", {})
+    details["validation"] = "unverified"
+    details["validation_note"] = (
+        "распознавание неуверенное, место не проверено по справочнику"
+        if uncertain
+        else "место не проверено по справочнику"
+    )
+
+
+def _uncertain_segments(item: dict) -> bool:
+    data = item.get("data") or {}
+    segments = data.get("segments")
+
+    if not isinstance(segments, list):
+        return False
+
+    return any(
+        isinstance(segment, dict) and segment.get("uncertain")
+        for segment in segments
+    )
 
 
 def _text_origins(stages: dict) -> list[tuple[dict, str]]:

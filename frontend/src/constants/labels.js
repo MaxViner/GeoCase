@@ -12,14 +12,15 @@ export const STAGE_ORDER = [
     "scenes",
     "speech",
     "audio_structure",
-    "ocr",
     "structure",
+    "frame_selection",
     "visual_analysis",
     "place_profile",
     "location_evidence",
     "summary",
     "video_structure",
     "location_prompt",
+    "map_localization",
 ];
 
 
@@ -30,14 +31,15 @@ export const STAGE_LABELS = {
     scenes: "Поиск сцен",
     speech: "Распознавание речи",
     audio_structure: "Звуковые события и акустика",
-    ocr: "Текст на кадрах",
     structure: "Повторы надписей",
+    frame_selection: "Автоотбор кадров",
     visual_analysis: "Визуальный анализ",
     place_profile: "Профиль места",
     location_evidence: "Географические улики",
     summary: "Конспект",
     video_structure: "Структура видео",
     location_prompt: "AI-промпт для поиска места",
+    map_localization: "Привязка к карте и область поиска",
 };
 
 
@@ -48,14 +50,15 @@ export const STAGE_COUNT_LABELS = {
     scenes: "Сцен",
     speech: "Реплик речи",
     audio_structure: "Звуковых участков",
-    ocr: "Текстовых фрагментов",
     structure: "Повторов",
+    frame_selection: "Просканированных кадров",
     visual_analysis: "Уникальных объектов",
     place_profile: "Эпизодов и ориентиров",
     location_evidence: "Географических улик",
     summary: "Тезисов",
     video_structure: "Разделов",
     location_prompt: "Поисковых промптов",
+    map_localization: "Точек и областей",
 };
 
 
@@ -99,4 +102,5 @@ export const SOURCE_LABELS = {
     visual_analysis: "Визуальный анализ",
     place_profile: "Профиль места",
     location_prompt: "Поисковый промпт",
+    map_localization: "Привязка к карте",
 };

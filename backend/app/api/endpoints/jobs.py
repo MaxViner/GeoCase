@@ -3,7 +3,7 @@
 
 import json
 
-from app.APIGateway.jobs import DATA
+from app.core.jobs import DATA
 from pathlib import Path
 from uuid import uuid4
 
@@ -18,19 +18,19 @@ from fastapi import (
 from pydantic import ValidationError
 
 
-from app.APIGateway.executor import (
+from app.core.executor import (
     request_pause,
     request_resume,
+    retry_stage as retry_stage_job,
     schedule,
 )
-from app.APIGateway.jobs import (
+from app.core.jobs import (
     LOCK,
     load_job,
     now,
     save_job,
-    stage_enabled,
 )
-from app.APIGateway.pipeline import STAGES
+from app.core.pipeline import STAGES
 from app.models.models import AnalyzeOptions
 from app.services.geoInspectService.geo_scene import build_geo_scenes
 from app.storage import StorageService
@@ -49,7 +49,7 @@ def list_jobs():
 
     with LOCK:
         for path in (DATA := __import__(
-            "app.APIGateway.jobs",
+            "app.core.jobs",
             fromlist=["DATA"],
         ).DATA).glob("*/job.json"):
             job = json.loads(
@@ -292,123 +292,4 @@ def retry_stage(
     job_id: str,
     stage: str,
 ):
-    if stage not in STAGES:
-        raise HTTPException(
-            404,
-            "Этап не найден.",
-        )
-
-
-    job = load_job(job_id)
-
-
-    if not stage_enabled(
-        stage,
-        job["options"],
-    ):
-        raise HTTPException(
-            400,
-            "Этап отключён. Создайте задание "
-            "с другими настройками.",
-        )
-
-
-    if (
-        stage != "prepare"
-        and job["stages"]["prepare"]["status"]
-        != "completed"
-    ):
-        raise HTTPException(
-            409,
-            "Сначала повторите подготовку видео.",
-        )
-
-
-    schedule(
-        job_id,
-        _stages_for_retry(stage),
-    )
-
-
-    return {"status": "queued"}
-
-
-
-def _stages_for_retry(stage: str) -> list[str]:
-    if stage == "prepare":
-        return list(STAGES)
-
-
-    if stage == "scenes":
-        return [
-            "scenes",
-            "ocr",
-            "structure",
-            "visual_analysis",
-            "place_profile",
-            "location_evidence",
-        ]
-
-
-    if stage == "ocr":
-        return [
-            "ocr",
-            "structure",
-            "visual_analysis",
-            "place_profile",
-            "location_evidence",
-        ]
-
-
-    if stage == "structure":
-        return [
-            "structure",
-            "location_evidence",
-        ]
-
-
-    if stage == "visual_analysis":
-        return [
-            "visual_analysis",
-            "place_profile",
-            "location_evidence",
-        ]
-
-
-    if stage == "place_profile":
-        return [
-            "place_profile",
-            "location_evidence",
-        ]
-
-
-    if stage == "location_prompt":
-        return [
-            "location_evidence",
-            "summary",
-            "location_prompt",
-        ]
-
-
-    if stage == "speech":
-        return [
-            "speech",
-            "location_evidence",
-        ]
-
-
-    if stage == "audio_structure":
-        return [
-            "audio_structure",
-            "location_evidence",
-        ]
-
-
-    if stage == "metadata":
-        return [
-            "metadata",
-            "location_evidence",
-        ]
-
-
-    return [stage]
+    return retry_stage_job(job_id, stage)

@@ -7,7 +7,16 @@ pip install -r requirements.txt
 # exiftool не обязателен: метаданные MP4/MOV читаются без него
 
 запуск сервера -
- uvicorn app.server.server:appServer --reload
+ uvicorn app.api.server:appServer --reload
 ```
 запуск интерфеса - npm run dev
+
+## Кадры и бюджет
+
+`max_frames` — это верхняя граница бюджета, а не цель. Стадия
+`frame_selection` дешёво сканирует ролик на низком FPS, отбирает
+информативные кадры по сценам и сохраняет их артефакты. Тяжёлые
+модели visual_analysis и profile места работают только по отобранным
+кадрам. Если автоотбор отключён флагом `frame_selection` или упал,
+пайплайн возвращается к прежней равномерной выборке кадров.
 

@@ -6,7 +6,7 @@ from fastapi import (
     HTTPException,
 )
 from app.models.models import ReviewPatch
-from app.APIGateway.jobs import (
+from app.core.jobs import (
     load_job,
     mutate_job,
     now,

@@ -834,8 +834,8 @@ def summarize(
         build_context,
         ensure_contract,
     )
-    from backend.app.services.reportingService.hypotheses import engine as hypothesis_engine
-    from backend.app.services.reportingService.conclusions import conclusions
+    from app.services.reportingService.hypotheses import engine as hypothesis_engine
+    from app.services.reportingService.conclusions import conclusions
 
     enriched = ensure_contract(evidence, duration, profile)
     context = build_context(profile, duration)

@@ -1,6 +1,6 @@
 """Дорожные признаки для стадии place_profile.
 
-Модуль перенесён из visyalInspectorService.road_geometry и не зависит
+Модуль перенесён из visualInspectorService.road_geometry и не зависит
 от старых стадий. Кадры приходят готовым списком (их отбирает
 stage.py), а объекты и метрики — из результата visual_analysis.
 

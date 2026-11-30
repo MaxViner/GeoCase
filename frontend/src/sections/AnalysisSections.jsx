@@ -5,6 +5,7 @@ import KeyFramesPanel from "../components/keyFrames/KeyFramesPanel.jsx";
 import PlaceProfilePanel from "../components/placeProfilePanel/PlaceProfilePanel.jsx";
 import LocationDossier from "../components/LocationDossier.jsx";
 import LocationPromptPanel from "../components/locationPromptPanel/LocationPromptPanel.jsx";
+import MapSearchPanel from "../components/mapSearchPanel/MapSearchPanel.jsx";
 
 import VisualAnalysisPanel from "../components/panels/visualAnalysisPanel/VisualAnalysisPanel.jsx";
 import AudioAnalysisPanel from "../components/panels/audioAnalysisPanel/AudioAnalysisPanel.jsx";
@@ -57,6 +58,12 @@ export default function AnalysisSections({
 
             <Section id="section-location-prompt">
                 <LocationPromptPanel job={job} onRetry={onRetry} />
+            </Section>
+
+            {/* Завершающая стадия: точка съёмки или область поиска
+                на карте с полями ввода из предыдущих шагов. */}
+            <Section id="section-map-search">
+                <MapSearchPanel job={job} />
             </Section>
         </>
     );

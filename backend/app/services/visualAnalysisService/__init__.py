@@ -2,7 +2,7 @@
 
 Пакет объединяет метрики кадра, семантическую разметку, YOLO-детекцию
 и лица в одну стадию visual_analysis. Внутренние модули самодостаточны
-и не импортируют старые стадии visyalInspectorService.
+и не импортируют старые стадии visualInspectorService.
 """
 
 from app.services.visualAnalysisService.stage import extract_visual_analysis

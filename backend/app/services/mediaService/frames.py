@@ -14,21 +14,69 @@ from app.config import (
     MIN_FRAME_SPACING_SECONDS,
 )
 from app.services.mediaService.ffmpeg import extract_frame
+from app.storage import StorageService
 from app.utils.paths import relative
 
 
 def analysis_frame_count(options: dict) -> int:
-    """Сколько кадров запросил пользователь с учётом лимита."""
-    try:
-        value = int(options.get(
-            "max_frames",
+    """Сколько кадров разрешено бюджетом (потолок, а не цель)."""
+
+    value = options.get("max_frames")
+
+    if value is None:
+        # Алиас нового имени: старые клиенты продолжают работать.
+        value = options.get(
+            "max_frames_budget",
             DEFAULT_ANALYSIS_FRAMES,
-        ))
+        )
+
+    try:
+        value = int(value)
 
     except (TypeError, ValueError):
         value = DEFAULT_ANALYSIS_FRAMES
 
     return max(1, min(MAX_ANALYSIS_FRAMES, value))
+
+
+def selection_frames(
+    stages: dict,
+    storage: StorageService,
+) -> list[dict]:
+    """Кадры, отобранные стадией frame_selection (если она прошла)."""
+
+    stage = (stages or {}).get("frame_selection") or {}
+
+    if stage.get("status") != "completed":
+        return []
+
+    result = stage.get("result") or {}
+
+    if result.get("enabled") is False:
+        return []
+
+    frames = []
+
+    for item in result.get("frames") or []:
+        artifact = item.get("artifact")
+
+        if not artifact:
+            continue
+
+        path = storage.resolve(artifact)
+
+        if not path.is_file():
+            continue
+
+        frames.append({
+            "timestamp": float(item.get("timestamp") or 0.0),
+            "artifact": artifact,
+            "path": path,
+            "score": item.get("score"),
+            "cluster": item.get("cluster"),
+        })
+
+    return frames
 
 
 def select_timestamps(

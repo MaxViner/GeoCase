@@ -7,8 +7,8 @@ from app.services.evidence.contract import (
     enrich_evidence,
 )
 from app.services.geoInspectService.geo import summarize
-from backend.app.services.reportingService.hypotheses import engine
-from backend.app.services.reportingService.conclusions import conclusions
+from app.services.reportingService.hypotheses import engine
+from app.services.reportingService.conclusions import conclusions
 
 
 def _km_post(cluster_id="c3", start=0.0, end=0.0):

@@ -21,6 +21,7 @@ from typing import Callable
 
 from app.services.mediaService.frames import (
     analysis_frame_count,
+    selection_frames,
     stage_frames,
 )
 from app.services.placeProfileService import bev as bev_module
@@ -192,6 +193,11 @@ def _frames(
 
     if frames:
         return frames
+
+    selected = selection_frames(stages, storage)
+
+    if selected:
+        return selected
 
     return stage_frames(
         folder=storage.folder,

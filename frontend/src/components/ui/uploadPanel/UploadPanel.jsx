@@ -1,10 +1,11 @@
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import UploadOptions from "./UploadOptions.jsx";
 import UploadSettings from "./UploadSettings.jsx";
 import UploadActions from "./UploadActions.jsx";
 import {
-    DEFAULT_UPLOAD_OPTIONS,
-} from "../../../constants/uploadOptions.js";
+    defaultsFromSchema,
+    fetchOptionSchema,
+} from "../../../api/options.js";
 import './uploadpanelStyles.css'
 
 
@@ -35,24 +36,74 @@ export default function UploadPanel({
 
 
 
-    const [options, setOptions] = useState(
-        DEFAULT_UPLOAD_OPTIONS,
-    );
+    const [schema, setSchema] = useState(null);
+    const [schemaError, setSchemaError] = useState("");
+    const [options, setOptions] = useState({});
+
+
+    useEffect(() => {
+        let active = true;
+
+        fetchOptionSchema()
+            .then((value) => {
+                if (!active) {
+                    return;
+                }
+
+                setSchema(value);
+                setOptions((current) => ({
+                    ...defaultsFromSchema(value),
+                    ...current,
+                }));
+            })
+            .catch((error) => {
+                if (active) {
+                    setSchemaError(error.message);
+                }
+            });
+
+        return () => {
+            active = false;
+        };
+    }, []);
 
 
 
 
     const setOption = (name, value) =>
-        setOptions((current) => ({
-            ...current,
-            [name]: value,
-        }));
+        setOptions((current) => {
+            const next = {
+                ...current,
+                [name]: value,
+            };
+
+            // Зависимый подэтап выключается вместе с этапом, иначе
+            // бэкенд справедливо отклонит комбинацию как конфликт.
+            for (const parameter of schema?.parameters || []) {
+                if (parameter.depends_on === name && !value) {
+                    next[parameter.id] = false;
+                }
+            }
+
+            return next;
+        });
 
 
 
 
     const toggleExpanded = () =>
         setIsExpanded((current) => !current);
+
+
+
+
+    const parameters = schema?.parameters || [];
+    const stageParameters = parameters.filter(
+        (parameter) => parameter.group === "stages",
+    );
+    const settingParameters = parameters.filter(
+        (parameter) => parameter.group === "settings",
+    );
 
 
 
@@ -132,6 +183,11 @@ export default function UploadPanel({
                     <form
                         onSubmit={(event) => {
                             event.preventDefault();
+
+                            if (!schema) {
+                                return;
+                            }
+
                             onUpload({
                                 file,
                                 options,
@@ -164,7 +220,7 @@ export default function UploadPanel({
                             preparing={preparing}
                             prepareProgress={prepareProgress}
                             prepareMessage={prepareMessage}
-                            hasFile={Boolean(file)}
+                            hasFile={Boolean(file) && Boolean(schema)}
                         />
 
 
@@ -173,8 +229,14 @@ export default function UploadPanel({
 
 
 
+                        {schemaError ? (
+                            <p className="muted">{schemaError}</p>
+                        ) : null}
+
+
                         <UploadOptions
                             options={options}
+                            parameters={stageParameters}
                             onChange={setOption}
                         />
 
@@ -186,6 +248,7 @@ export default function UploadPanel({
 
                         <UploadSettings
                             options={options}
+                            parameters={settingParameters}
                             onChange={setOption}
                         />
 

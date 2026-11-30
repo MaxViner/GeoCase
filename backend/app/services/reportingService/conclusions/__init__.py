@@ -1,6 +1,6 @@
 """Рендер отчётов: «Выводы» вместо дисклеймеров."""
 
-from backend.app.services.reportingService.conclusions.conclusions import (
+from app.services.reportingService.conclusions.conclusions import (
     conclusion_lines,
     render,
     render_hypothesis,

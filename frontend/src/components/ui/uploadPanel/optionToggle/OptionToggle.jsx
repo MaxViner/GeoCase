@@ -2,15 +2,17 @@ import './optionToggle.css'
 
 export default function OptionToggle({
     checked,
+    disabled = false,
     onChange,
     title,
     description,
 }) {
     return (
-        <label className="option-toggle">
+        <label className={`option-toggle${disabled ? " is-disabled" : ""}`}>
             <input
                 type="checkbox"
                 checked={checked}
+                disabled={disabled}
                 onChange={onChange}
             />
 

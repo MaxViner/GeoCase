@@ -8,4 +8,5 @@ export const ANALYSIS_SECTIONS = [
   { id: "section-map-query",       stage: "location_evidence", label: "Геопоиск" },
   { id: "section-dossier",         stage: "location_evidence", label: "Локационное досье" },
   { id: "section-location-prompt", stage: "location_prompt",   label: "Поисковый промпт" },
+  { id: "section-map-search",      stage: "map_localization",  label: "Карта и область" },
 ];

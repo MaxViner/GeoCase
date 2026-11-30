@@ -23,7 +23,7 @@ const STAGE_GROUPS = [
   {
     key: "visual",
     label: "Визуальный анализ",
-    stages: ["scenes", "ocr", "visual_analysis"],
+    stages: ["scenes", "visual_analysis"],
   },
   {
     key: "audio",

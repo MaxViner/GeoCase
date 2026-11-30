@@ -10,9 +10,8 @@ from threading import RLock
 from uuid import uuid4
 
 import psutil
-from fastapi import HTTPException
 
-from app.APIGateway.jobs import (
+from app.core.jobs import (
     DATA,
     LAST_PROGRESS_UPDATE,
     LOCK,
@@ -24,8 +23,19 @@ from app.APIGateway.jobs import (
     set_stage_progress,
     stage_enabled,
 )
-from app.APIGateway.pipeline import STAGES, run_stage
-from app.utils.errors import PauseRequested, SkipStage
+from app.core.pipeline import (
+    STAGES,
+    blocked_by,
+    run_stage,
+    unavailable_optional,
+)
+from app.utils.errors import (
+    JobConflict,
+    JobNotFound,
+    JobRejected,
+    PauseRequested,
+    SkipStage,
+)
 
 POOL = ThreadPoolExecutor(
     max_workers=1,
@@ -98,13 +108,12 @@ def _run_selected_stage(job_id: str, stage: str) -> None:
         })
         return
 
-    if (
-        stage != "prepare"
-        and snapshot["stages"]["prepare"]["status"] != "completed"
-    ):
+    blocked = blocked_by(snapshot["stages"], stage)
+
+    if blocked:
         _mark_stage(job_id, stage, {
             "status": "skipped",
-            "note": "Не завершена подготовка видео.",
+            "note": f"Пропущено: {blocked}.",
         })
         return
 
@@ -120,6 +129,7 @@ def _run_selected_stage(job_id: str, stage: str) -> None:
             run_id=run_id,
             options=snapshot["options"],
             stages=snapshot["stages"],
+            stage_overrides=snapshot.get("map_search_overrides") or None,
             progress=lambda percent, message: _report_progress(
                 job_id,
                 stage,
@@ -127,6 +137,14 @@ def _run_selected_stage(job_id: str, stage: str) -> None:
                 message,
             ),
         )
+
+        missing = unavailable_optional(snapshot["stages"], stage)
+
+        if missing:
+            result["note"] = _join_notes(
+                result.get("note"),
+                "Недоступны источники: " + ", ".join(missing) + ".",
+            )
 
         observations = result.pop("observations", [])
         _complete_stage(job_id, stage, result, observations, run_id)
@@ -152,6 +170,15 @@ def _run_selected_stage(job_id: str, stage: str) -> None:
             "status": "failed",
             "error": str(error)[:4000],
         })
+
+
+def _join_notes(first, second: str) -> str:
+    first = str(first or "").strip()
+
+    if not first:
+        return second
+
+    return f"{first} {second}"
 
 
 def _ensure_stage(job: dict, stage: str) -> dict:
@@ -299,10 +326,7 @@ def request_pause(job_id: str) -> dict:
         status = job.get("status")
 
         if status in ("completed", "partial", "failed"):
-            raise HTTPException(
-                409,
-                "Задание уже завершено.",
-            )
+            raise JobConflict("Задание уже завершено.")
 
         PAUSED_JOBS.add(job_id)
 
@@ -334,10 +358,7 @@ def request_resume(job_id: str) -> dict:
         job = load_job(job_id)
 
         if job.get("status") != "paused":
-            raise HTTPException(
-                409,
-                "Задание не стоит на паузе.",
-            )
+            raise JobConflict("Задание не стоит на паузе.")
 
         PAUSED_JOBS.discard(job_id)
 
@@ -379,7 +400,7 @@ def schedule(job_id: str, selected: list[str]) -> None:
         job = load_job(job_id)
 
         if job["status"] in ("queued", "running"):
-            raise HTTPException(409, "Задание уже выполняется.")
+            raise JobConflict("Задание уже выполняется.")
 
         job.update(
             status="queued",
@@ -402,3 +423,87 @@ def schedule(job_id: str, selected: list[str]) -> None:
             job["progress"] = "Не удалось запустить обработку"
             save_job(job)
             raise
+
+
+def retry_stage(job_id: str, stage: str) -> dict:
+    """Перезапустить этап и зависящие от него стадии.
+
+    Проверки состояния — часть core-логики, поэтому API-слой только
+    вызывает эту функцию и переводит исключения в HTTP-коды.
+    """
+
+    if stage not in STAGES:
+        raise JobNotFound("Этап не найден.")
+
+    job = load_job(job_id)
+
+    if not stage_enabled(stage, job["options"]):
+        raise JobRejected(
+            "Этап отключён. Создайте задание с другими настройками."
+        )
+
+    if (
+        stage != "prepare"
+        and job["stages"]["prepare"]["status"] != "completed"
+    ):
+        raise JobConflict("Сначала повторите подготовку видео.")
+
+    schedule(job_id, _stages_for_retry(stage))
+
+    return {"status": "queued"}
+
+
+def _stages_for_retry(stage: str) -> list[str]:
+    # Карта — завершающая стадия: любой пересчёт улик тянет за собой
+    # пересчёт области поиска, иначе пользователь увидит устаревшую карту.
+    if stage == "prepare":
+        return list(STAGES)
+
+    if stage == "scenes":
+        return [
+            "scenes",
+            "structure",
+            "visual_analysis",
+            "place_profile",
+            "location_evidence",
+            "map_localization",
+        ]
+
+    if stage == "structure":
+        return ["structure", "location_evidence", "map_localization"]
+
+    if stage == "visual_analysis":
+        return [
+            "visual_analysis",
+            "place_profile",
+            "location_evidence",
+            "map_localization",
+        ]
+
+    if stage == "place_profile":
+        return ["place_profile", "location_evidence", "map_localization"]
+
+    if stage == "location_prompt":
+        return [
+            "location_evidence",
+            "summary",
+            "location_prompt",
+            "map_localization",
+        ]
+
+    if stage == "speech":
+        return ["speech", "location_evidence", "map_localization"]
+
+    if stage == "audio_structure":
+        return ["audio_structure", "location_evidence", "map_localization"]
+
+    if stage == "metadata":
+        return ["metadata", "location_evidence", "map_localization"]
+
+    if stage == "summary":
+        return ["summary", "map_localization"]
+
+    if stage == "location_evidence":
+        return ["location_evidence", "map_localization"]
+
+    return [stage]

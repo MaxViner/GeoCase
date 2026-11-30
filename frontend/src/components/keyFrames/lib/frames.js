@@ -59,8 +59,11 @@ export function buildFrames(job, roads) {
     }
   }
 
-  for (const frame of frameResult(job, "ocr")) {
-    add(frame);
+  // Совместимость со старыми прогонами, где OCR был отдельной стадией.
+  if (!job?.stages?.visual_analysis) {
+    for (const frame of frameResult(job, "ocr")) {
+      add(frame);
+    }
   }
 
   for (const road of roads) {

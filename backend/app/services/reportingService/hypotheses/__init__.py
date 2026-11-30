@@ -1,6 +1,6 @@
 """Генерация и скоринг гипотез по контракту улик."""
 
-from backend.app.services.reportingService.hypotheses.engine import (
+from app.services.reportingService.hypotheses.engine import (
     fallback_priors,
     normalize_evidence,
     run,

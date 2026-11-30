@@ -15,7 +15,7 @@ export default function VideoWorkspace({ job, observations, currentTime, videoRe
         <>
           <VideoPlayer jobId={job.id} preview={preview} duration={duration} currentTime={currentTime} videoRef={videoRef} onSeek={onSeek} onTimeUpdate={onTimeUpdate} />
           <Timeline observations={observations} speechSegments={speechSegments} sceneIntervals={sceneIntervals} duration={duration} onSeek={onSeek} />
-          <p className="muted">Метки: речь — коричневые, OCR — зелёные, сцены — серые. Таймкоды приблизительные.</p>
+          <p className="muted">Метки: речь — коричневые, текст на кадрах — зелёные, сцены — серые. Таймкоды приблизительные.</p>
         </>
       ) : <p className="muted">Видео появится после подготовки.</p>}
     </section>

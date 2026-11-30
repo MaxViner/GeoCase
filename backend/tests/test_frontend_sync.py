@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from app.APIGateway.pipeline import STAGES
+from app.core.pipeline import STAGES
 
 
 FRONTEND = Path(__file__).resolve().parent.parent.parent / "frontend" / "src"
@@ -44,26 +44,28 @@ def test_frontend_stage_labels_cover_all_stages():
         assert stage in keys, stage
 
 
-def test_upload_options_cover_all_stages():
-    source = _read(FRONTEND / "constants" / "uploadOptions.js")
-    block = re.search(
-        r"DEFAULT_UPLOAD_OPTIONS\s*=\s*\{(.*?)\};",
-        source,
-        re.S,
+def test_frontend_has_no_manual_option_list():
+    source = _read(
+        FRONTEND / "components" / "ui" / "uploadPanel" / "UploadOptions.jsx"
     )
 
-    assert block, "DEFAULT_UPLOAD_OPTIONS not found"
-
-    keys = re.findall(r"^\s*([a-z_]+)\s*:", block.group(1), re.M)
-
-    for stage in STAGES:
-        if stage in {"prepare", "scenes"}:
-            continue
-
-        assert stage in keys, stage
+    assert "UPLOAD_TOGGLES" not in source
+    assert "uploadOptions" not in source
+    assert not (FRONTEND / "constants" / "uploadOptions.js").exists()
 
 
-def test_nav_ends_with_dossier_then_prompt():
+def test_upload_panel_renders_backend_schema():
+    source = _read(
+        FRONTEND / "components" / "ui" / "uploadPanel" / "UploadPanel.jsx"
+    )
+
+    assert "fetchOptionSchema" in source
+    assert "defaultsFromSchema" in source
+    assert "stageParameters" in source
+    assert "settingParameters" in source
+
+
+def test_nav_ends_with_prompt_then_map_search():
     source = _read(FRONTEND / "constants" / "sectionsNav.js")
     ids = [
         value
@@ -71,9 +73,10 @@ def test_nav_ends_with_dossier_then_prompt():
         if value.startswith("section-")
     ]
 
-    assert ids[-2:] == [
+    assert ids[-3:] == [
         "section-dossier",
         "section-location-prompt",
+        "section-map-search",
     ]
 
 
@@ -84,5 +87,6 @@ def test_sections_have_panels():
         "section-visual-analysis",
         "section-place-profile",
         "section-location-prompt",
+        "section-map-search",
     ):
         assert f'id="{section}"' in source, section

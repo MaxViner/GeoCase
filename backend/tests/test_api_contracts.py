@@ -3,9 +3,9 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from app.APIGateway.jobs import stage_enabled
-from app.APIGateway.pipeline import STAGES
-from app.APIGateway.server import appServer
+from app.core.jobs import stage_enabled
+from app.core.pipeline import STAGES
+from app.api.server import appServer
 from app.models.models import AnalyzeOptions, Observation
 
 
@@ -56,6 +56,25 @@ def test_test_endpoints_hidden_by_default(client, monkeypatch):
     assert response.status_code == 404
 
 
+def test_options_schema_endpoint(client):
+    response = client.get("/api/options")
+
+    assert response.status_code == 200
+    payload = response.json()
+    ids = {item["id"] for item in payload["parameters"]}
+
+    assert {
+        "metadata",
+        "speech",
+        "ocr",
+        "visual_analysis",
+        "max_frames",
+        "language",
+        "whisper_model",
+    } <= ids
+    assert payload["groups"]
+
+
 def test_analyze_options_accept_new_and_legacy_names():
     options = AnalyzeOptions(
         visual_analysis=False,
@@ -69,6 +88,11 @@ def test_analyze_options_accept_new_and_legacy_names():
     assert options.place_profile is True
     assert options.location_prompt is False
     assert options.scene_objects is False
+
+
+def test_analyze_options_reject_incompatible_combination():
+    with pytest.raises(ValueError):
+        AnalyzeOptions(visual_analysis=False, ocr=True)
 
 
 def test_stage_enabled_legacy_fallback():

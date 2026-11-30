@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from app.APIGateway.pipeline import STAGES
+from app.core.pipeline import STAGES
 from app.config import STAGE_WEIGHTS
 
 
@@ -10,14 +10,15 @@ TARGET_STAGES = (
     "scenes",
     "speech",
     "audio_structure",
-    "ocr",
     "structure",
+    "frame_selection",
     "visual_analysis",
     "place_profile",
     "location_evidence",
     "summary",
     "video_structure",
     "location_prompt",
+    "map_localization",
 )
 
 
@@ -27,14 +28,15 @@ TARGET_WEIGHTS = {
     "scenes": 5.0,
     "speech": 9.0,
     "audio_structure": 3.0,
-    "ocr": 9.0,
     "structure": 3.0,
-    "visual_analysis": 22.0,
-    "place_profile": 18.0,
+    "frame_selection": 2.0,
+    "visual_analysis": 27.0,
+    "place_profile": 17.0,
     "location_evidence": 8.0,
     "summary": 4.0,
     "video_structure": 3.0,
-    "location_prompt": 10.0,
+    "location_prompt": 9.0,
+    "map_localization": 4.0,
 }
 
 

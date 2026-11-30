@@ -21,7 +21,11 @@ from typing import Callable
 from app.services.aiService.stage import extract_location_prompt
 from app.services.audioService.audio_structure import extract_audio_structure
 from app.services.audioService.speech import extract_speech
+from app.services.frameSelectionService import extract_frame_selection
 from app.services.geoInspectService.location import extract_location_evidence
+from app.services.mapLocalizationService.stage import (
+    extract_map_localization,
+)
 from app.services.mediaService.metadata import extract_metadata
 from app.services.placeProfileService.stage import extract_place_profile
 from app.services.preprocessingService.prepare import prepare
@@ -29,7 +33,7 @@ from app.services.summarizationService.context import extract_structure
 from app.services.summarizationService.summary import extract_summary
 from app.services.summarizationService.video_structure import extract_video_structure
 from app.services.visualAnalysisService.stage import extract_visual_analysis
-from app.services.visyalInspectorService.scenes import extract_scenes
+from app.services.visualInspectorService.scenes import extract_scenes
 from app.storage import StorageService
 
 STAGES = (
@@ -39,13 +43,106 @@ STAGES = (
     "speech",
     "audio_structure",
     "structure",
+    "frame_selection",
     "visual_analysis",
     "place_profile",
     "location_evidence",
     "summary",
     "video_structure",
     "location_prompt",
+    "map_localization",
 )
+
+# Карта зависимостей рядом с порядком стадий. REQUIRES — без чего
+# этап не имеет смысла и должен быть помечен skipped; OPTIONAL —
+# источники, отсутствие которых допустимо, но обязано попасть в note.
+REQUIRES: dict[str, tuple[str, ...]] = {
+    "prepare": (),
+    "metadata": ("prepare",),
+    "scenes": ("prepare",),
+    "speech": ("prepare",),
+    "audio_structure": ("prepare",),
+    "structure": ("visual_analysis",),
+    "frame_selection": ("prepare",),
+    "visual_analysis": ("prepare",),
+    "place_profile": ("prepare",),
+    "location_evidence": ("prepare",),
+    "summary": ("prepare",),
+    "video_structure": ("prepare",),
+    # Сводный промпт для внешней LLM — только по завершённым этапам,
+    # поэтому зависит от location_evidence, но не от summary.
+    "location_prompt": ("prepare", "location_evidence"),
+    # Карта — завершающая стадия: ей нужны только уже собранные улики,
+    # а какие именно этапы в них участвовали — дело добровольное.
+    "map_localization": ("prepare",),
+}
+
+OPTIONAL: dict[str, tuple[str, ...]] = {
+    "prepare": (),
+    "metadata": (),
+    "scenes": (),
+    "speech": (),
+    "audio_structure": (),
+    "structure": (),
+    "visual_analysis": ("scenes", "frame_selection"),
+    "place_profile": ("scenes", "visual_analysis"),
+    "location_evidence": (
+        "metadata",
+        "speech",
+        "audio_structure",
+        "visual_analysis",
+        "place_profile",
+        "structure",
+    ),
+    "summary": ("speech", "visual_analysis"),
+    "video_structure": ("scenes", "speech", "visual_analysis"),
+    "location_prompt": (
+        "summary",
+        "place_profile",
+        "visual_analysis",
+    ),
+    # Карта принимает всё, что улучшает поля ввода: пропажа любого
+    # источника обязана попасть в note, а не остаться молчаливой пустотой.
+    "map_localization": (
+        "metadata",
+        "speech",
+        "audio_structure",
+        "visual_analysis",
+        "place_profile",
+        "location_evidence",
+        "summary",
+    ),
+    "frame_selection": ("scenes",),
+}
+
+
+def blocked_by(stages: dict, stage: str) -> str | None:
+    """Причина, по которой этап нельзя запускать на пустых данных."""
+
+    for dependency in REQUIRES.get(stage, ()):
+        state = (stages or {}).get(dependency) or {}
+        status = state.get("status")
+
+        if status == "completed":
+            continue
+
+        return (
+            f"зависит от {dependency} "
+            f"({status or 'нет данных'})"
+        )
+
+    return None
+
+
+def unavailable_optional(stages: dict, stage: str) -> list[str]:
+    """Необязательные источники, которые упали или были пропущены."""
+
+    return [
+        dependency
+        for dependency in OPTIONAL.get(stage, ())
+        if ((stages or {}).get(dependency) or {}).get("status")
+        in ("failed", "skipped")
+    ]
 
 
 def run_stage(
@@ -55,6 +152,7 @@ def run_stage(
     options: dict,
     stages: dict,
     progress: Callable[[float, str], None],
+    stage_overrides: dict | None = None,
 ) -> dict:
     storage = StorageService(folder=folder, run_id=run_id)
     storage.ensure_dirs()
@@ -94,6 +192,15 @@ def run_stage(
         "structure": lambda: extract_structure(
             storage,
             stages,
+            progress,
+        ),
+
+        "frame_selection": lambda: extract_frame_selection(
+            storage,
+            video,
+            prepared["duration"],
+            stages,
+            options,
             progress,
         ),
 
@@ -137,6 +244,15 @@ def run_stage(
             storage,
             stages,
             progress,
+        ),
+
+        # Завершающая стадия: поля ввода + ручные правки -> карта.
+        "map_localization": lambda: extract_map_localization(
+            storage,
+            stages,
+            options,
+            progress,
+            overrides=stage_overrides,
         ),
     }
 
