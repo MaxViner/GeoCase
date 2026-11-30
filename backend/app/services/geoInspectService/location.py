@@ -15,12 +15,12 @@ import re
 from collections import Counter
 
 from app.storage import StorageService
-from app.utils.errors import SkipStage
 from app.services.geoInspectService.geo import (
     device_evidence,
     extract_text_evidence,
     summarize,
 )
+from app.services.evidence.contract import enrich_evidence
 from app.services.weakCluesService import collect_weak_clues
 from app.utils.observations import observation
 
@@ -89,16 +89,11 @@ def extract_location_evidence(
     evidence = _merge(evidence)
     evidence = _limit(evidence)
 
-    if not evidence:
-        raise SkipStage(
-            "Географических признаков не найдено: "
-            "нет GPS, адресов, упоминаний места, ссылок, "
-            "телефонов, профиля сцены или дороги."
-        )
+    profile = _profile(stages)
+    evidence = enrich_evidence(evidence, duration, profile)
 
     progress(75, "Формирую локационное досье")
 
-    profile = _profile(stages)
     dossier = summarize(evidence, profile, duration)
 
     observations = _build_observations(
@@ -122,15 +117,22 @@ def extract_location_evidence(
 
     progress(100, "Локационное досье готово")
 
+    hypotheses = dossier.get("hypotheses") or []
+
+    if hypotheses:
+        lead = hypotheses[0]
+        note = (
+            f"Ведущая гипотеза: {lead.get('statement')}. "
+            f"Проверка: {lead.get('next_check')}"
+        )
+    else:
+        note = "Гипотезы сформированы по доступным уликам."
+
     return {
         "dossier": dossier,
         "artifact": storage.relative(dossier_path),
         "observations": observations,
-        "note": (
-            "Это признаки и гипотезы для поиска места, "
-            "а не подтверждённый адрес. Проверьте находки "
-            "вручную и сопоставьте с картой."
-        ),
+        "note": note,
     }
 
 

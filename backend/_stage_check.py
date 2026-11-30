@@ -6,7 +6,7 @@ from app.stages.summary import extract_summary
 from app.stages.video_structure import extract_video_structure
 from app.stages.comprehension import extract_comprehension
 from app.stages.landmarks import extract_landmarks
-from app.search import search_job
+from backend.app.services.audioService.search import search_job
 
 jid = "0cfa7047d77d428b9e1beb6616c484d6"
 job = load_job(jid)

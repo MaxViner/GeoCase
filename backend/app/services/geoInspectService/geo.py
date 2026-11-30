@@ -829,19 +829,19 @@ def summarize(
 
     aggregation = weak_aggregation.aggregate(evidence, duration)
 
-    summary = (
-        f"Собрано географических признаков: {len(evidence)}. "
-        f"GPS: {counts.get('coordinates', 0)}; "
-        f"адреса: {counts.get('address', 0)}; "
-        f"места: {counts.get('place_mention', 0)}; "
-        f"бренды: {counts.get('business', 0)}; "
-        f"ссылки: {counts.get('link', 0)}; "
-        f"телефоны: {counts.get('phone', 0)}. "
-        f"Ортогональных каналов: "
-        f"{aggregation.get('orthogonal_channels', 0)}; "
-        f"дорожных кандидатов: "
-        f"{aggregation.get('road_candidate_count', 0)}."
+    # Тир 0: контракт улик → гипотезы → «Выводы».
+    from app.services.evidence.contract import (
+        build_context,
+        ensure_contract,
     )
+    from backend.app.services.reportingService.hypotheses import engine as hypothesis_engine
+    from backend.app.services.reportingService.conclusions import conclusions
+
+    enriched = ensure_contract(evidence, duration, profile)
+    context = build_context(profile, duration)
+    hypotheses_result = hypothesis_engine.run(enriched, context)
+    hypotheses = hypotheses_result.get("hypotheses") or []
+    summary = conclusions.render(hypotheses_result)
 
     return {
         "coordinates": coordinates[:20],
@@ -856,15 +856,11 @@ def summarize(
             0,
         ),
         "profile": profile,
-        "summary": summary,
-        "limitations": (
-            "Признаки указывают на вероятную страну, регион "
-            "или объект, но не подтверждают место съёмки. "
-            "Проверяйте каждый сигнал вручную. Совпадение "
-            "бренда, телефона или языка не является адресом. "
-            "Визуальный профиль и геометрия дороги — "
-            "предварительные оценки, а не координаты."
+        "hypotheses": hypotheses,
+        "no_data_rationale": hypotheses_result.get(
+            "no_data_rationale"
         ),
+        "summary": summary,
     }
 
 

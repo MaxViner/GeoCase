@@ -32,6 +32,53 @@ MIN_FRAME_SPACING_SECONDS = 0.35
 
 OCR_LANGUAGES = ("ru", "en")
 
+# ─────────────────────── OCR внутри visual_analysis ───────────────────────
+#
+# OCR запускается не по полным кадрам, а по кропам объектов, которые
+# нашёл детектор гео-улик. В таблице перечислены только классы, у
+# которых ожидается читаемый текст. Машины, люди, деревья и
+# знаки-символы сюда не входят.
+OCR_CLASSES = {
+    "kilometer post": {
+        "kind": "km_post",
+        "label_ru": "Километровый столб",
+    },
+    "settlement entrance sign": {
+        "kind": "place_name",
+        "label_ru": "Знак населённого пункта",
+    },
+    "memorial stele": {
+        "kind": "sign_text",
+        "label_ru": "Стела",
+    },
+    "information signboard": {
+        "kind": "sign_text",
+        "label_ru": "Вывеска или табличка",
+    },
+    "bus stop": {
+        "kind": "transport",
+        "label_ru": "Остановка",
+    },
+    "road sign or post": {
+        "kind": "sign_text",
+        "label_ru": "Дорожный знак или столб",
+    },
+}
+
+OCR_MIN_CONFIDENCE = 0.5
+OCR_CROP_MARGIN = 0.12
+OCR_MIN_CROP_WIDTH = 40
+OCR_MIN_CROP_HEIGHT = 15
+OCR_TEXT_SCORE = 0.3
+OCR_FULL_FRAME_WIDTH = 1280
+OCR_TRACK_MAX_GAP_SECONDS = 30.0
+OCR_TRACK_MAX_DISTANCE = 0.45
+OCR_TRACK_MAX_AREA_RATIO = 3.0
+
+OCR_MODEL_DIR = MODELS_DIR / "rapidocr"
+OCR_REC_MODEL = OCR_MODEL_DIR / "cyrillic_PP-OCRv3_rec_infer.onnx"
+OCR_REC_DICT = OCR_MODEL_DIR / "cyrillic_dict.txt"
+
 # ─────────────────────────── хранилище ───────────────────────
 #
 # Раскладка (совпадает с текущей в jobs.py, server.py, pipeline.py):

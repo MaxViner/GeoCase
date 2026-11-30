@@ -5,7 +5,7 @@
 интерфейс мог сразу перемотать видео.
 """
 
-from app.text import normalize, words
+from app.services.audioService.text import normalize, words
 
 
 def search_job(job: dict, query: str, limit: int = 60) -> list[dict]:

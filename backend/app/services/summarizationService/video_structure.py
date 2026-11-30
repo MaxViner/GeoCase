@@ -10,7 +10,7 @@ storage принимается для единообразия сигнатур 
 """
 
 from app.storage import StorageService
-from app.text import (
+from app.services.audioService.text import (
     best_sentences,
     keyword_set,
     keywords,

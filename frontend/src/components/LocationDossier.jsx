@@ -86,6 +86,10 @@ export default function LocationDossier({ job }) {
         ? dossier.search_queries
         : [];
 
+    const hypotheses = Array.isArray(dossier.hypotheses)
+        ? dossier.hypotheses
+        : [];
+
     const profile = dossier.profile || {};
     const visual = profile.visual || {};
     const road = profile.road || {};
@@ -102,17 +106,82 @@ export default function LocationDossier({ job }) {
                     <h2>Локационное досье</h2>
 
                     <p className="muted">
-                        Признаки места и гипотезы для
-                        проверки, а не подтверждённый
-                        адрес.
+                        Гипотезы по уликам, уверенность и
+                        следующие проверки.
                     </p>
                 </div>
             </div>
 
-            {dossier.summary && (
+            {dossier.summary && hypotheses.length === 0 && (
                 <p className="dossier-summary">
                     {dossier.summary}
                 </p>
+            )}
+
+            {hypotheses.length > 0 && (
+                <div className="dossier-hypotheses">
+                    <h3>Гипотезы и проверки</h3>
+
+                    {hypotheses.map((item, index) => {
+                        const percent = formatPercent(
+                            item.confidence,
+                        );
+
+                        return (
+                            <article
+                                className="dossier-hypothesis"
+                                key={item.id || index}
+                            >
+                                <div className="dossier-hypothesis-head">
+                                    <span className="dossier-hypothesis-id">
+                                        {item.id || `H${index + 1}`}
+                                    </span>
+
+                                    <strong>
+                                        {item.statement}
+                                    </strong>
+
+                                    {percent && (
+                                        <span className="dossier-confidence">
+                                            {percent}
+                                        </span>
+                                    )}
+                                </div>
+
+                                {Array.isArray(item.support)
+                                    && item.support.length > 0 && (
+                                    <p className="dossier-hypothesis-line">
+                                        <span>Подтверждает:</span>{" "}
+                                        {item.support.join("; ")}
+                                    </p>
+                                )}
+
+                                {Array.isArray(item.contradict)
+                                    && item.contradict.length > 0 && (
+                                    <p className="dossier-hypothesis-line">
+                                        <span>Противоречит:</span>{" "}
+                                        {item.contradict.join("; ")}
+                                    </p>
+                                )}
+
+                                {Array.isArray(item.missing)
+                                    && item.missing.length > 0 && (
+                                    <p className="dossier-hypothesis-line">
+                                        <span>Не хватает:</span>{" "}
+                                        {item.missing.join(", ")}
+                                    </p>
+                                )}
+
+                                {item.next_check && (
+                                    <p className="dossier-hypothesis-check">
+                                        <span>Проверка:</span>{" "}
+                                        {item.next_check}
+                                    </p>
+                                )}
+                            </article>
+                        );
+                    })}
+                </div>
             )}
 
             <div className="dossier-grid">
@@ -121,7 +190,8 @@ export default function LocationDossier({ job }) {
 
                     {coordinates.length === 0 && (
                         <p className="muted">
-                            Координат в файле нет.
+                            GPS в файле нет — место
+                            определяется по гипотезам ниже.
                         </p>
                     )}
 
@@ -155,7 +225,8 @@ export default function LocationDossier({ job }) {
 
                     {countries.length === 0 && (
                         <p className="muted">
-                            Недостаточно признаков.
+                            Страна по тексту не выделена —
+                            смотрите гипотезы по фрагментам.
                         </p>
                     )}
 
@@ -211,7 +282,8 @@ export default function LocationDossier({ job }) {
 
                     {places.length === 0 && (
                         <p className="muted">
-                            Точные места не выделены.
+                            Топонимы не распознаны — проверьте
+                            гипотезы и запросы к карте.
                         </p>
                     )}
 
@@ -272,7 +344,8 @@ export default function LocationDossier({ job }) {
                         && !audio.environment
                         && !road.road_detected && (
                         <p className="muted">
-                            Профиль места пока пуст.
+                            Профиль сцены не собран — используйте
+                            гипотезы и проверки ниже.
                         </p>
                     )}
                 </article>
@@ -296,12 +369,6 @@ export default function LocationDossier({ job }) {
                         ))}
                     </div>
                 </div>
-            )}
-
-            {dossier.limitations && (
-                <p className="muted dossier-limitations">
-                    {dossier.limitations}
-                </p>
             )}
         </section>
     );

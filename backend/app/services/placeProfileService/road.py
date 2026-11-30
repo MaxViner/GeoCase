@@ -100,7 +100,7 @@ def extract_road(
 
             objects = object_frames.get(tick)
 
-            # Чужой ракурс не подтверждает и не опровергает этот кадр.
+            # Чужой ракурс даёт отдельную гипотезу — проверяем по геометрии.
             evidence = None if objects is None else sum(
                 float(item.get("area_percent") or 0)
                 for item in objects.get("objects", [])

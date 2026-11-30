@@ -16,7 +16,7 @@ from app.APIGateway.jobs import (
     LOCK,
     load_job,
 )
-from app.search import search_job
+from app.services.audioService.search import search_job
 from app.services.audioService.transcript import (
     to_srt,
     to_vtt,

@@ -125,7 +125,69 @@
 }
 
 
-.dossier-limitations {
-    margin-top: 18px;
-    margin-bottom: 0;
+.dossier-hypotheses {
+    margin: 0 0 20px;
+}
+
+
+.dossier-hypotheses h3 {
+    margin-bottom: 12px;
+}
+
+
+.dossier-hypothesis {
+    padding: 16px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.03);
+    margin-bottom: 12px;
+}
+
+
+.dossier-hypothesis-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 10px;
+    line-height: 1.5;
+}
+
+
+.dossier-hypothesis-id {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent-strong);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+
+.dossier-confidence {
+    margin-left: auto;
+    font-variant-numeric: tabular-nums;
+    color: var(--accent-strong);
+    font-weight: 600;
+}
+
+
+.dossier-hypothesis-line,
+.dossier-hypothesis-check {
+    margin: 8px 0 0;
+    color: var(--text-secondary);
+    font-size: 13px;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+}
+
+
+.dossier-hypothesis-line span,
+.dossier-hypothesis-check span {
+    color: var(--muted);
+}
+
+
+.dossier-hypothesis-check {
+    color: var(--text-primary);
 }

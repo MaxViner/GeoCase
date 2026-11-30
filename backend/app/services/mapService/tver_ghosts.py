@@ -1,450 +1,1587 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-"""
-tver_ghosts.py — генератор слоя "привидений" для Тверской области.
+"""Карта «привидений» Тверской губернии.
 
-Что делает:
-  1. Скачивает списки населённых мест (СНМ) Тверской губернии 1859 г.
-     со страниц pomnirod.ru (перевод Дубоделова П.С.) по всем 12 уездам.
-  2. Парсит строки: название, тип (с./д./сц./пог./хут.), "при чём", дворы, жители.
-  3. Сопоставляет названия с современными деревнями OSM (запрос Overpass
-     по всей Тверской области) — совпавшим точкам координаты даёт OSM.
-  4. Несовпавшие названия геокодирует через Nominatim (с кэшем и паузой).
-  5. Результаты:
-       out/snm_1859_all.geojson   — все НП 1859 г. с координатами (если нашлись)
-       out/ghosts.geojson         — "привидения": были в 1859, не найдены сейчас
-       out/unresolved.csv         — НП без координат (ставить вручную по Менде)
-       out/geocache.json          — кэш геокодирования (можно прерывать)
-     с флагом --html дополнительно собирает автономную карту
-       out/ghost_map.html         — OSM + Менде + красные круги "привидений"
+Сервис скачивает списки населённых мест (СНМ) Тверской губернии
+1859 года, сопоставляет их с современными населёнными пунктами OSM
+и сохраняет GeoJSON-артефакты.
 
-Использование:
-  python tver_ghosts.py                       # все уезды
-  python tver_ghosts.py --uyezd новоторжский   # один уезд (для отладки)
-  python tver_ghosts.py --html --uyezd старицкий
-  python tver_ghosts.py --skip-fetch --dir raw_html   # использовать уже скачанные HTML
-
-Зависимости: pip install requests
+Логика:
+1. Загрузить каталог уездов pomnirod.ru.
+2. Найти ссылку на страницу нужного уезда.
+3. На странице уезда найти ссылку на СНМ 1859 года.
+4. Скачать и распарсить список.
+5. Сопоставить названия с современными OSM-местами.
+6. Сохранить matched, ghosts и unresolved.
 """
 
-import argparse
+
+from __future__ import annotations
+
+
 import csv
-import difflib
 import json
+import os
 import re
-import sys
 import time
-import unicodedata
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
 from pathlib import Path
+from threading import RLock
+from typing import Callable
 
-import requests
+from app.config import DATA_DIR
+from backend.app.services.ghostMapService.common.http import (
+    HttpError,
+    request_json,
+    request_text,
+)
+from backend.app.services.ghostMapService.common.matching import best_match
+from backend.app.services.ghostMapService.common.textnorm import normalize_name
+from backend.app.services.ghostMapService.common.ttl_cache import TTLCache
 
-BASE = Path(__file__).resolve().parent
-OUT = BASE / "out"
-OUT.mkdir(exist_ok=True)
-CACHE_DIR = OUT / "raw_html"
-CACHE_DIR.mkdir(exist_ok=True)
 
-GEOCACHE_FILE = OUT / "geocache.json"
-GEOCACHE = {}
-if GEOCACHE_FILE.exists():
-    GEOCACHE = json.loads(GEOCACHE_FILE.read_text(encoding="utf-8"))
-
-UA = {"User-Agent": "tver-ghosts-research/1.0 (local research script)"}
-
-# 12 уездов Тверской губернии по списку 1859/1862 гг.
-# slug — часть URL на pomnirod.ru (проверена для Новоторжского уезда;
-# для остальных строится по той же схеме, при 404 см. README/правки).
-UYEZDS = {
-    "тверской":       "tverskoj-uezd-tverskoj-gubernii",
-    "бежецкий":       "bezhetskij-uezd-tverskoj-gubernii",
-    "весьегонский":   "vesegonskij-uezd-tverskoj-gubernii",
-    "вышневолоцкий":  "vyshnevolockij-uezd-tverskoj-gubernii",
-    "зубцовский":     "zubcovskij-uezd-tverskoj-gubernii",
-    "калязинский":    "kalyazinskij-uezd-tverskoj-gubernii",
-    "кашинский":      "kashinskij-uezd-tverskoj-gubernii",
-    "корчевский":     "korchewskij-uezd-tverskoj-gubernii",
-    "новоторжский":   "novotorzhskij-uezd-tverskoj-gubernii",
-    "осташковский":   "ostashkovskij-uezd-tverskoj-gubernii",
-    "ржевский":       "rzhevskij-uezd-tverskoj-gubernii",
-    "старицкий":      "starickij-uezd-tverskoj-gubernii",
-}
-
-POMNIROD_TPL = (
-    "https://pomnirod.ru/materialy-k-statyam/"
-    "administrativno-territorialnoe-delenie-rossijskoj-imperii/"
-    "gubernii-rossii/tverskaya-guberniya/naselennye-mesta-gubernii/"
-    "{slug}/naselennye-mesta-{slug}/spisok-naselennyh-mest-{uzda}-za-1859-g.html"
+ROOT = Path(
+    os.getenv(
+        "GHOST_MAP_DIR",
+        str(DATA_DIR / "ghost_map"),
+    )
 )
 
 
-def uyezd_url(ru_name: str) -> str:
-    slug = UYEZDS[ru_name]
-    uzda = slug.split("-uezd")[0]
-    # "novotorzhskij" -> "novotorzhskogo"
-    if uzda.endswith("ij"):
-        uzda = uzda[:-2] + "ogo"
-    elif uzda.endswith("skij"):
-        uzda = uzda[:-4] + "skogo"
-    return POMNIROD_TPL.format(slug=slug, uzda=uzda)
+PLACES_FILE = ROOT / "snm_1859_all.geojson"
+GHOSTS_FILE = ROOT / "ghosts.geojson"
+UNRESOLVED_FILE = ROOT / "unresolved.csv"
+GEOCACHE_FILE = ROOT / "geocache.json"
+META_FILE = ROOT / "meta.json"
+MARKS_FILE = ROOT / "marks.json"
+STATUS_FILE = ROOT / "status.json"
+LOG_FILE = ROOT / "last_run.log"
 
 
-# ---------------------------------------------------------------- парсер
+CACHE_DIR = ROOT / "raw_html"
+OSM_CACHE_FILE = ROOT / "osm_places_tver.json"
+
+
+CATALOG_URL = (
+    "https://pomnirod.ru/materialy-k-statyam/"
+    "administrativno-territorialnoe-delenie-rossijskoj-imperii/"
+    "gubernii-rossii/tverskaya-guberniya/"
+    "naselennye-mesta-gubernii.html"
+)
+
+
+OVERPASS_URLS = (
+    "https://overpass-api.de/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter",
+    "https://overpass.private.coffee/api/interpreter",
+)
+
+
+UYEZD_LINK_RE = re.compile(
+    r'<a[^>]+href="(?P<href>[^"]+)"[^>]*>'
+    r"(?P<title>[^<]*(?:уезд|Уезд)[^<]*)"
+    r"</a>",
+    re.IGNORECASE,
+)
+
+
+SNM_1859_LINK_RE = re.compile(
+    r'<a[^>]+href="(?P<href>[^"]+)"[^>]*>'
+    r"(?P<title>[^<]*1859[^<]*)"
+    r"</a>",
+    re.IGNORECASE,
+)
+
 
 ROW_RE = re.compile(
-    r"^(?:\d{2,5}\s+)?"
+    r"^(?:\d{1,5}[.)]?\s+)?"
     r"(?P<name>[А-ЯЁ][^0-9(]+?)(?:\s*\((?P<alias>[^)]+)\))?\s+"
     r"(?P<kind>с\.|д\.|сц\.|пог\.|хут\.|высел\.|сл\.|скот\.\s*дв\.)\s*"
-    r"(?P<type>[А-Яа-я][А-Яа-я. ]{0,10}?)\s*"
+    r"(?:(?P<type>[А-Яа-я][А-Яа-я. ]{0,20}?)\s+)?"
     r"при\s+(?P<position>[^0-9]+?)\s*"
     r"(?P<nums>[\d\s.]+)$",
     re.MULTILINE | re.IGNORECASE,
 )
 
-GEO_SNIP_RE = re.compile(
-    r"(?:lat|geo|ll)[\"']?\s*[:=]\s*[\"']?(\d{2}\.\d{2,6})[,\s]+(\d{2}\.\d{2,6})",
-    re.IGNORECASE,
+
+class GhostMapError(RuntimeError):
+    """Понятная ошибка генерации."""
+
+
+class GenerationBusy(GhostMapError):
+    """Попытка запустить вторую генерацию одновременно."""
+
+
+_LOCK = RLock()
+
+_EXECUTOR = ThreadPoolExecutor(
+    max_workers=1,
+    thread_name_prefix="ghost-map",
 )
 
+_GEOCACHE: dict | None = None
 
-def parse_snm(html: str) -> list[dict]:
-    rows = []
-    seen_names = set(GEOCACHE)  # не важно, ниже чистим
-
-    for m in ROW_RE.finditer(html):
-        name = m.group("name").strip().strip(",;")
-        if not name or len(name) < 3:
-            continue
-        nums = [float(x) for x in re.findall(r"\d+(?:\.\d+)?", m.group("nums"))]
-        rows.append({
-            "name": name,
-            "alias": (m.group("alias") or "").strip() or None,
-            "kind": m.group("kind").strip(),
-            "position": m.group("position").strip(" .,"),
-            "numbers": nums,
-        })
-
-    # Скрытые координаты в HTML (если авторы их вшивают — тогда гео не нужно)
-    for lat, lon in GEO_SNIP_RE.findall(html)[:2000]:
-        pass  # резерв для будущего сопоставления по порядку; пока не используем
-
-    return rows
+_ROADS_CACHE = TTLCache(ttl=600.0, limit=128)
 
 
-# ---------------------------------------------------------------- имена
 
-def normalize_name(s: str) -> str:
-    s = unicodedata.normalize("NFKC", s).casefold()
-    s = s.replace("ё", "е")
-    # дореформенные хвосты
-    s = s.replace("ій", "ий").replace("ый", "ий")
-    s = re.sub(r"[^а-я a-z]", "", s)
-    return re.sub(r"\s+", " ", s).strip()
+# ────────────────────────────────────────────────────────────
+# Файлы и статус
+# ────────────────────────────────────────────────────────────
 
 
-def levenshtein(a: str, b: str) -> int:
-    if a == b:
-        return 0
-    if len(a) < len(b):
-        a, b = b, a
-    prev = list(range(len(b) + 1))
-    for i, ca in enumerate(a, 1):
-        cur = [i]
-        for j, cb in enumerate(b, 1):
-            cur.append(min(prev[j] + 1, cur[j - 1] + 1,
-                           prev[j - 1] + (ca != cb)))
-        prev = cur
-    return prev[-1]
+def ensure_dirs() -> None:
+    ROOT.mkdir(
+        parents=True,
+        exist_ok=True,
+    )
+
+    CACHE_DIR.mkdir(
+        parents=True,
+        exist_ok=True,
+    )
 
 
-def name_close(a: str, b: str, max_dist: int = 2) -> bool:
-    a, b = normalize_name(a), normalize_name(b)
-    if not a or not b:
-        return False
-    if a == b:
-        return True
-    # типовые сокращения: Большая/Б., Старое/Ст.
-    short = {a: None, b: None}
-    for k in list(short):
-        if len(k) <= 3:
-            short[k] = k
-    if len(a) == 1 or len(b) == 1:
-        return a[0] == b[0]
-    return levenshtein(a, b) <= max_dist
+
+def _now() -> str:
+    return datetime.now(
+        timezone.utc,
+    ).isoformat()
 
 
-# ---------------------------------------------------------------- сеть
 
-def fetch_html(url: str, cache_name: str) -> str | None:
-    cache = CACHE_DIR / cache_name
-    if cache.exists():
-        return cache.read_text(encoding="utf-8")
+def _read_json(
+    path: Path,
+    default=None,
+):
     try:
-        r = requests.get(url, headers=UA, timeout=30)
-        if r.status_code == 200 and len(r.text) > 3000:
-            cache.write_text(r.text, encoding="utf-8")
-            time.sleep(1.5)
-            return r.text
-        print(f"  ! {r.status_code} для {url}")
-    except Exception as e:
-        print(f"  ! сеть: {e}")
-    return None
+        return json.loads(
+            path.read_text(
+                encoding="utf-8",
+            )
+        )
+
+    except (
+        OSError,
+        ValueError,
+    ):
+        return default
 
 
-OVERPASS_URLS = [
-    "https://overpass-api.de/api/interpreter",
-    "https://overpass.kumi.systems/api/interpreter",
-]
+
+def _write_json(
+    path: Path,
+    payload,
+) -> None:
+    ensure_dirs()
+
+    path.write_text(
+        json.dumps(
+            payload,
+            ensure_ascii=False,
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+
+
+
+def _initial_status() -> dict:
+    saved = _read_json(
+        STATUS_FILE,
+        {},
+    ) or {}
+
+
+    if saved.get("running"):
+        saved.update(
+            running=False,
+            state="interrupted",
+            message=(
+                "Предыдущая генерация "
+                "прервана перезапуском."
+            ),
+            finished_at=(
+                saved.get("finished_at")
+                or _now()
+            ),
+        )
+
+
+    return {
+        "running": False,
+        "state": "idle",
+        "progress": 0,
+        "message": (
+            "Генерация ещё не запускалась."
+        ),
+        "started_at": None,
+        "finished_at": None,
+        "error": None,
+        **saved,
+    }
+
+
+
+_STATUS = _initial_status()
+
+
+
+def _set_status(**patch) -> None:
+    with _LOCK:
+        _STATUS.update(patch)
+
+        try:
+            _write_json(
+                STATUS_FILE,
+                _STATUS,
+            )
+
+        except OSError:
+            pass
+
+
+
+def status() -> dict:
+    with _LOCK:
+        payload = dict(_STATUS)
+
+    payload["meta"] = _read_json(
+        META_FILE,
+        None,
+    )
+
+    return payload
+
+
+
+def _log(message: str) -> None:
+    ensure_dirs()
+
+    line = (
+        f"{_now()} {message}"
+    )
+
+    try:
+        with LOG_FILE.open(
+            "a",
+            encoding="utf-8",
+        ) as handle:
+            handle.write(
+                line + "\n",
+            )
+
+    except OSError:
+        pass
+
+
+
+# ────────────────────────────────────────────────────────────
+# Сеть
+# ────────────────────────────────────────────────────────────
+
+
+def fetch_html(
+    url: str,
+    cache_name: str,
+) -> str | None:
+    ensure_dirs()
+
+    cache = CACHE_DIR / cache_name
+
+
+    if cache.is_file():
+        return cache.read_text(
+            encoding="utf-8",
+        )
+
+
+    try:
+        text = request_text(
+            url,
+            timeout=30,
+            attempts=2,
+        )
+
+    except HttpError as error:
+        _log(
+            f"pomnirod: сеть недоступна "
+            f"({error})"
+        )
+
+        return None
+
+    if len(text) <= 3000:
+        _log(
+            f"pomnirod: слишком короткий ответ "
+            f"({len(text)} символов) для {url}"
+        )
+
+        return None
+
+    cache.write_text(
+        text,
+        encoding="utf-8",
+    )
+
+    time.sleep(1.5)
+
+    return text
+
+
+
+def _absolute_url(href: str) -> str:
+    if href.startswith("http"):
+        return href
+
+    if href.startswith("/"):
+        return (
+            "https://pomnirod.ru"
+            + href
+        )
+
+    return href
+
+
+
+def fetch_uyezd_links() -> dict[str, str]:
+    """Получить реальные ссылки на страницы уездов."""
+
+
+    html = fetch_html(
+        CATALOG_URL,
+        "catalog.html",
+    )
+
+
+    if not html:
+        raise GhostMapError(
+            "Не удалось загрузить каталог "
+            "уездов pomnirod.ru."
+        )
+
+
+    links = {}
+
+
+    for match in UYEZD_LINK_RE.finditer(html):
+        title = re.sub(
+            r"\s+",
+            " ",
+            match.group("title"),
+        ).strip()
+
+        href = _absolute_url(
+            match.group("href"),
+        )
+
+        key = title.lower().replace(
+            " уезд тверской губернии.",
+            "",
+        ).replace(
+            " уезд тверской губернии",
+            "",
+        ).strip()
+
+
+        if key:
+            links[key] = href
+
+
+    if not links:
+        raise GhostMapError(
+            "В каталоге не найдено "
+            "ссылок на уезды."
+        )
+
+
+    return links
+
+
+
+def find_1859_link(html: str) -> str | None:
+    """Найти ссылку на СНМ 1859 года на странице уезда."""
+
+
+    match = SNM_1859_LINK_RE.search(html)
+
+
+    if not match:
+        return None
+
+
+    return _absolute_url(
+        match.group("href"),
+    )
+
+
+
+def _overpass(
+    query: str,
+    timeout: int,
+) -> dict:
+    try:
+        return request_json(
+            OVERPASS_URLS,
+            method="POST",
+            data={"data": query},
+            timeout=timeout,
+            attempts=2,
+        )
+
+    except HttpError as error:
+        _log(f"overpass: {error}")
+
+        raise GhostMapError(
+            "Overpass недоступен: "
+            f"{error}. "
+            "Проверьте сеть или положите кэш "
+            "osm_places_tver.json."
+        ) from error
+
 
 
 def fetch_modern_places() -> list[dict]:
-    q = """
-[out:json][timeout:180];
+    ensure_dirs()
+
+
+    if OSM_CACHE_FILE.is_file():
+        cached = _read_json(
+            OSM_CACHE_FILE,
+            {},
+        ) or {}
+
+        elements = cached.get("elements")
+
+
+        if elements:
+            return elements
+
+
+    query = """
+[out:json][180];
 area["ISO3166-2"="RU-TVE"]->.a;
 nwr(area.a)[place~"^(village|hamlet|town)$"];
 out center tags;
 """
-    cache = OUT / "osm_places_tver.json"
-    if cache.exists():
-        return json.loads(cache.read_text(encoding="utf-8"))["elements"]
 
-    for url in OVERPASS_URLS:
-        try:
-            r = requests.post(url, data={"data": q}, headers=UA, timeout=300)
-            if r.status_code == 200:
-                data = r.json()
-                cache.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-                return data["elements"]
-        except Exception as e:
-            print(f"  ! overpass: {e}")
-    raise SystemExit("Overpass недоступен — положите кэш в out/osm_places_tver.json")
+
+    data = _overpass(
+        query,
+        timeout=180,
+    )
+
+    _write_json(
+        OSM_CACHE_FILE,
+        data,
+    )
+
+    return data.get("elements") or []
+
+
+
+def _geocache() -> dict:
+    global _GEOCACHE
+
+
+    if _GEOCACHE is None:
+        _GEOCACHE = _read_json(
+            GEOCACHE_FILE,
+            {},
+        ) or {}
+
+
+    return _GEOCACHE
+
 
 
 def geocode(name: str) -> list[dict]:
-    """Nominatim: точное место в границах Тверской области. С кэшем."""
+    cache = _geocache()
     key = normalize_name(name)
-    if key in GEOCACHE:
-        return GEOCACHE[key]
 
-    q = f"{name}, Тверская область, Россия"
+
+    if key in cache:
+        return cache[key]
+
+
     params = {
-        "q": q, "format": "jsonv2", "limit": 3,
+        "q": (
+            f"{name}, Тверская область, Россия"
+        ),
+        "format": "jsonv2",
+        "limit": 3,
         "countrycodes": "ru",
-        "viewbox": "31.0,58.9,38.6,56.2", "bounded": 1,
+        "viewbox": (
+            "31.0,58.9,38.6,56.2"
+        ),
+        "bounded": 1,
     }
+
+
     try:
-        r = requests.get("https://nominatim.openstreetmap.org/search",
-                         params=params, headers=UA, timeout=20)
-        if r.status_code == 200:
-            res = [{"lat": float(i["lat"]), "lon": float(i["lon"]),
-                    "display": i.get("display_name", "")}
-                   for i in r.json()]
-        else:
-            res = []
-    except Exception:
-        res = []
+        payload = request_json(
+            "https://nominatim.openstreetmap.org/search",
+            params=params,
+            timeout=20,
+            attempts=2,
+        )
+        result = [
+            {
+                "lat": float(item["lat"]),
+                "lon": float(item["lon"]),
+                "display": item.get(
+                    "display_name",
+                    "",
+                ),
+            }
+            for item in payload
+        ]
 
-    GEOCACHE[key] = res
-    GEOCACHE_FILE.write_text(json.dumps(GEOCACHE, ensure_ascii=False), encoding="utf-8")
-    time.sleep(1.1)  # лимит Nominatim
-    return res
+    except (HttpError, KeyError, TypeError, ValueError) as error:
+        _log(
+            f"nominatim {name}: {error}"
+        )
+
+        result = []
 
 
-def haversine(a: tuple[float, float], b: tuple[float, float]) -> float:
-    import math
-    la1, lo1, la2, lo2 = map(math.radians, (a[0], a[1], b[0], b[1]))
-    h = (math.sin((la2 - la1) / 2) ** 2
-         + math.cos(la1) * math.cos(la2) * math.sin((lo2 - lo1) / 2) ** 2)
-    return 2 * 6371 * math.asin(math.sqrt(h))
+    cache[key] = result
+    _write_json(
+        GEOCACHE_FILE,
+        cache,
+    )
+
+    time.sleep(1.1)
+
+    return result
 
 
-# ---------------------------------------------------------------- GeoJSON
 
-def to_geojson(items: list[dict]) -> dict:
-    feats = []
-    for it in items:
-        if it.get("lat") is None:
+# ────────────────────────────────────────────────────────────
+# Парсинг СНМ
+# ────────────────────────────────────────────────────────────
+
+
+def parse_snm(html: str) -> list[dict]:
+    """Разобрать текст СНМ в список населённых мест."""
+
+
+    text = html.replace(
+        "&nbsp;",
+        " ",
+    ).replace(
+        "\xa0",
+        " ",
+    )
+
+
+    rows = []
+
+
+    for match in ROW_RE.finditer(text):
+        name = match.group("name").strip().strip(
+            ",;",
+        )
+
+
+        if not name or len(name) < 3:
             continue
-        feats.append({
-            "type": "Feature",
-            "geometry": {"type": "Point",
-                         "coordinates": [it["lon"], it["lat"]]},
-            "properties": {k: v for k, v in it.items()
-                           if k not in ("lat", "lon")},
+
+
+        numbers = [
+            float(value)
+            for value in re.findall(
+                r"\d+(?:\.\d+)?",
+                match.group("nums"),
+            )
+        ]
+
+
+        rows.append({
+            "name": name,
+            "alias": (
+                match.group("alias") or ""
+            ).strip() or None,
+            "kind": match.group("kind").strip(),
+            "position": match.group(
+                "position",
+            ).strip(" .,"),
+            "numbers": numbers,
         })
-    return {"type": "FeatureCollection", "features": feats}
 
 
-def save_geojson(path: Path, fc: dict) -> None:
-    path.write_text(json.dumps(fc, ensure_ascii=False, indent=1), encoding="utf-8")
-    print(f"  → {path.name}: {len(fc['features'])} точек")
+    return rows
 
 
-# ---------------------------------------------------------------- HTML-карта
 
-HTML_TPL = """<!doctype html>
-<html><head><meta charset="utf-8"><title>Привидения Тверской губернии</title>
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
-<style>
-body,html{margin:0;height:100%}
-#map{height:100%}
-.legend{position:fixed;bottom:12px;left:12px;background:#fff;padding:8px 12px;
-border-radius:6px;font:13px sans-serif;z-index:1000;box-shadow:0 1px 5px #0003}
-</style></head><body>
-<div id="map"></div>
-<div class="legend">
-<span style="color:#c00">⭕</span> привидение (был в 1859, сейчас не найден) &nbsp;
-<span style="color:#080">●</span> найден в OSM сейчас
-</div>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script>
-const ghosts = {ghosts};
-const matched = {matched};
-const mendeUrl = localStorage.getItem('mende_url') ||
-  'https://retromap.ru/141853/{{z}}/{{x}}/{{y}}.png';
-const map = L.map('map').setView([57.0, 35.6], 8);
-L.tileLayer('https://tile.openstreetmap.org/{{z}}/{{x}}/{{y}}.png',
-  {maxZoom: 18}).addTo(map);
-const mende = L.tileLayer(mendeUrl, {maxZoom: 18, opacity: 0.55}).addTo(map);
-L.geoJSON(ghosts, {
-  pointToLayer: (f, ll) => L.circleMarker(ll, {
-    radius: 9, color: '#cc0000', fillColor: '#cc000033',
-    fillOpacity: 0.4, weight: 2
-  }).bindPopup(`<b>${f.properties.name}</b><br>${f.properties.kind || ''} при ${f.properties.position || ''}<br>уезд: ${f.properties.uyezd || ''}`)
-}).addTo(map);
-L.geoJSON(matched, {
-  pointToLayer: (f, ll) => L.circleMarker(ll, {
-    radius: 4, color: '#008800', fillOpacity: 0.8
-  }).bindPopup(f.properties.name)
-}).addTo(map);
-</script></body></html>
+def to_geojson(
+    items: list[dict],
+) -> dict:
+    features = []
+
+
+    for item in items:
+        if (
+            item.get("lat") is None
+            or item.get("lon") is None
+        ):
+            continue
+
+
+        features.append({
+            "type": "Feature",
+            "geometry": {
+                "type": "Point",
+                "coordinates": [
+                    item["lon"],
+                    item["lat"],
+                ],
+            },
+            "properties": {
+                key: value
+                for key, value in item.items()
+                if key not in (
+                    "lat",
+                    "lon",
+                )
+            },
+        })
+
+
+    return {
+        "type": "FeatureCollection",
+        "features": features,
+    }
+
+
+
+def _empty_collection() -> dict:
+    return {
+        "type": "FeatureCollection",
+        "features": [],
+    }
+
+
+
+# ────────────────────────────────────────────────────────────
+# Генерация
+# ────────────────────────────────────────────────────────────
+
+
+def run_generation(
+    options: dict | None = None,
+) -> dict:
+    options = dict(options or {})
+
+    use_nominatim = bool(
+        options.get("use_nominatim")
+    )
+
+    skip_fetch = bool(
+        options.get("skip_fetch")
+    )
+
+    requested = str(
+        options.get("uyezd") or ""
+    ).strip().lower()
+
+
+    ensure_dirs()
+
+    _log(
+        "СТАРТ генерации: "
+        f"уезд={requested or 'все'}, "
+        f"nominatim={use_nominatim}"
+    )
+
+    _set_status(
+        progress=1,
+        message="Загрузка каталога уездов…",
+    )
+
+
+    links = fetch_uyezd_links()
+
+
+    if requested:
+        names = [
+            name
+            for name in links
+            if requested in name
+        ]
+
+
+        if not names:
+            raise GhostMapError(
+                f"Неизвестный уезд: {requested}. "
+                f"Доступны: {', '.join(links)}."
+            )
+
+
+    else:
+        names = list(links)
+
+
+    all_rows: list[dict] = []
+
+
+    for index, name in enumerate(names):
+        _set_status(
+            progress=(
+                2
+                + 20
+                * index
+                / max(len(names), 1)
+            ),
+            message=f"СНМ: {name}",
+        )
+
+
+        if skip_fetch:
+            html = _read_cached(
+                f"{name}.html",
+            )
+
+
+            if not html:
+                _log(
+                    f"{name}: нет кэша "
+                    f"raw_html/{name}.html"
+                )
+
+                continue
+
+
+        else:
+            uyezd_html = fetch_html(
+                links[name],
+                f"{name}.html",
+            )
+
+
+            if not uyezd_html:
+                _log(
+                    f"{name}: страница уезда "
+                    "не получена"
+                )
+
+                continue
+
+
+            snm_url = find_1859_link(
+                uyezd_html,
+            )
+
+
+            if not snm_url:
+                _log(
+                    f"{name}: ссылка на СНМ "
+                    "1859 не найдена"
+                )
+
+                continue
+
+
+            html = fetch_html(
+                snm_url,
+                f"{name}_1859.html",
+            )
+
+
+            if not html:
+                _log(
+                    f"{name}: страница СНМ "
+                    "1859 не получена"
+                )
+
+                continue
+
+
+        rows = parse_snm(html)
+
+
+        for row in rows:
+            row["uyezd"] = name
+
+
+        all_rows.extend(rows)
+
+        _log(
+            f"{name}: распарсено "
+            f"{len(rows)} НП"
+        )
+
+
+    if not all_rows:
+        raise GhostMapError(
+            "Не распарсено ни одной строки. "
+            "Проверьте HTML в "
+            "data/ghost_map/raw_html/."
+        )
+
+
+    _set_status(
+        progress=25,
+        message=(
+            f"Загружено НП: {len(all_rows)}. "
+            "Загрузка OSM…"
+        ),
+    )
+
+
+    modern = []
+
+
+    for element in fetch_modern_places():
+        tags = element.get("tags", {})
+        name = tags.get("name")
+
+
+        if not name:
+            continue
+
+
+        lat = element.get("lat") or (
+            element.get("center", {}).get("lat")
+        )
+
+        lon = element.get("lon") or (
+            element.get("center", {}).get("lon")
+        )
+
+
+        if lat is None or lon is None:
+            continue
+
+
+        modern.append({
+            "name": name,
+            "lat": float(lat),
+            "lon": float(lon),
+            "place": tags.get("place", ""),
+        })
+
+
+    _set_status(
+        progress=40,
+        message=(
+            f"Современных НП OSM: "
+            f"{len(modern)}. Сопоставление…"
+        ),
+    )
+
+
+    by_name: dict[str, list[dict]] = {}
+
+
+    for item in modern:
+        by_name.setdefault(
+            normalize_name(item["name"]),
+            [],
+        ).append(item)
+
+
+    matched: list[dict] = []
+    ghosts: list[dict] = []
+    unresolved: list[dict] = []
+
+    total = len(all_rows)
+    geocoded = 0
+
+
+    for index, row in enumerate(all_rows):
+        normalized = normalize_name(
+            row["name"],
+        )
+
+        candidates = by_name.get(
+            normalized,
+            [],
+        )
+
+        hit = (
+            candidates[0]
+            if candidates
+            else None
+        )
+
+
+        if len(candidates) > 1:
+            row["ambiguous"] = True
+
+
+        if hit is None:
+            best = best_match(normalized, by_name)
+
+
+            if best:
+                hit = by_name[best][0]
+                row["fuzzy"] = True
+
+
+        if hit is not None:
+            row.update(
+                lat=hit["lat"],
+                lon=hit["lon"],
+                match="osm",
+                modern_name=hit["name"],
+            )
+
+            matched.append(row)
+            continue
+
+
+        ghost = dict(row)
+
+
+        if use_nominatim:
+            result = geocode(
+                row["name"],
+            )
+
+            geocoded += 1
+
+
+            if result:
+                ghost.update(
+                    lat=result[0]["lat"],
+                    lon=result[0]["lon"],
+                    match="nominatim",
+                    modern_name=result[0][
+                        "display"
+                    ],
+                    approximate=True,
+                )
+
+
+        ghosts.append(ghost)
+
+
+        if ghost.get("lat") is None:
+            unresolved.append(ghost)
+
+
+        if use_nominatim and index % 10 == 0:
+            _set_status(
+                progress=(
+                    45
+                    + 45
+                    * index
+                    / max(total, 1)
+                ),
+                message=(
+                    f"Nominatim: {geocoded} "
+                    f"из ~{total}"
+                ),
+            )
+
+
+    _set_status(
+        progress=92,
+        message="Сохранение артефактов…",
+    )
+
+
+    places_geojson = to_geojson(matched)
+    ghosts_geojson = to_geojson(ghosts)
+
+
+    _write_json(
+        PLACES_FILE,
+        places_geojson,
+    )
+
+    _write_json(
+        GHOSTS_FILE,
+        ghosts_geojson,
+    )
+
+
+    with UNRESOLVED_FILE.open(
+        "w",
+        encoding="utf-8-sig",
+        newline="",
+    ) as handle:
+        writer = csv.writer(
+            handle,
+            delimiter=";",
+        )
+
+        writer.writerow([
+            "уезд",
+            "название",
+            "альтернативное",
+            "тип",
+            "при",
+            "жителей",
+        ])
+
+
+        for row in unresolved:
+            population = (
+                row["numbers"][-2:]
+                if len(row["numbers"]) >= 2
+                else []
+            )
+
+            writer.writerow([
+                row["uyezd"],
+                row["name"],
+                row.get("alias") or "",
+                row["kind"],
+                row["position"],
+                " + ".join(
+                    map(
+                        str,
+                        population,
+                    )
+                ),
+            ])
+
+
+    meta = {
+        "generated_at": _now(),
+        "uyezds": names,
+        "options": {
+            "uyezd": requested or None,
+            "use_nominatim": use_nominatim,
+            "skip_fetch": skip_fetch,
+        },
+        "counts": {
+            "parsed": len(all_rows),
+            "matched": len(matched),
+            "ghosts": len(ghosts),
+            "unresolved": len(unresolved),
+            "matched_osm": len(matched),
+            "matched_nominatim": sum(
+                1
+                for item in ghosts
+                if item.get("match")
+                == "nominatim"
+            ),
+        },
+        "files": {
+            "places": PLACES_FILE.name,
+            "ghosts": GHOSTS_FILE.name,
+            "unresolved": UNRESOLVED_FILE.name,
+            "geocache": GEOCACHE_FILE.name,
+        },
+    }
+
+
+    _write_json(
+        META_FILE,
+        meta,
+    )
+
+    _log(
+        "ГОТОВО: "
+        f"НП={len(all_rows)}, "
+        f"совпало={len(matched)}, "
+        f"привидений={len(ghosts)}, "
+        f"без координат={len(unresolved)}"
+    )
+
+
+    _set_status(
+        running=False,
+        state="completed",
+        progress=100,
+        message=(
+            "Готово: "
+            f"совпало {len(matched)}, "
+            f"привидений {len(ghosts)}, "
+            f"без координат {len(unresolved)}."
+        ),
+        finished_at=_now(),
+        error=None,
+        meta=meta,
+    )
+
+
+    return meta
+
+
+
+def _read_cached(name: str) -> str | None:
+    path = CACHE_DIR / name
+
+
+    if not path.is_file():
+        return None
+
+
+    return path.read_text(
+        encoding="utf-8",
+    )
+
+
+
+def _run_generation(options: dict) -> None:
+    try:
+        meta = run_generation(options)
+
+        _set_status(
+            running=False,
+            state="completed",
+            progress=100,
+            message=(
+                "Готово: "
+                f"совпало {meta['counts']['matched']}, "
+                f"привидений {meta['counts']['ghosts']}, "
+                f"без координат "
+                f"{meta['counts']['unresolved']}."
+            ),
+            finished_at=_now(),
+            error=None,
+            meta=meta,
+        )
+
+
+    except Exception as error:
+        _log(
+            f"ОШИБКА: {error}"
+        )
+
+        _set_status(
+            running=False,
+            state="failed",
+            message=str(error)[:1000],
+            finished_at=_now(),
+            error=str(error)[:2000],
+        )
+
+
+
+def start_generation(
+    options: dict | None = None,
+) -> dict:
+    with _LOCK:
+        if _STATUS.get("running"):
+            raise GenerationBusy(
+                "Генерация уже выполняется. "
+                "Дождитесь завершения."
+            )
+
+
+        _STATUS.update(
+            running=True,
+            state="running",
+            progress=0,
+            message="Задача принята.",
+            started_at=_now(),
+            finished_at=None,
+            error=None,
+        )
+
+
+        _write_json(
+            STATUS_FILE,
+            _STATUS,
+        )
+
+        _EXECUTOR.submit(
+            _run_generation,
+            dict(options or {}),
+        )
+
+
+    return {
+        "task": "accepted",
+    }
+
+
+
+# ────────────────────────────────────────────────────────────
+# Чтение артефактов
+# ────────────────────────────────────────────────────────────
+
+
+def read_outputs() -> dict:
+    if not PLACES_FILE.is_file():
+        raise FileNotFoundError(
+            "Карта ещё не генерировалась: "
+            "нет snm_1859_all.geojson."
+        )
+
+
+    places = _read_json(
+        PLACES_FILE,
+        _empty_collection(),
+    )
+
+    ghosts = _read_json(
+        GHOSTS_FILE,
+        _empty_collection(),
+    )
+
+    meta = _read_json(
+        META_FILE,
+        {},
+    ) or {}
+
+
+    return {
+        "places": places,
+        "ghosts": ghosts,
+        "meta": meta,
+    }
+
+
+
+def read_places() -> dict:
+    if not PLACES_FILE.is_file():
+        raise FileNotFoundError(
+            "Карта ещё не генерировалась: "
+            "нет snm_1859_all.geojson."
+        )
+
+
+    return _read_json(
+        PLACES_FILE,
+        _empty_collection(),
+    )
+
+
+
+def read_ghosts() -> dict:
+    if not GHOSTS_FILE.is_file():
+        raise FileNotFoundError(
+            "Карта ещё не генерировалась: "
+            "нет ghosts.geojson."
+        )
+
+
+    return _read_json(
+        GHOSTS_FILE,
+        _empty_collection(),
+    )
+
+
+
+def read_meta() -> dict:
+    return _read_json(
+        META_FILE,
+        {},
+    ) or {}
+
+
+
+# ────────────────────────────────────────────────────────────
+# Ручные отметки
+# ────────────────────────────────────────────────────────────
+
+
+def read_marks() -> list[dict]:
+    marks = _read_json(
+        MARKS_FILE,
+        [],
+    ) or []
+
+    return (
+        marks
+        if isinstance(marks, list)
+        else []
+    )
+
+
+
+def add_marks(
+    payload: dict | list[dict],
+) -> list[dict]:
+    ensure_dirs()
+
+    items = (
+        payload
+        if isinstance(payload, list)
+        else [payload]
+    )
+
+    marks = read_marks()
+
+
+    for item in items:
+        if not isinstance(item, dict):
+            raise ValueError(
+                "Отметка должна быть объектом."
+            )
+
+
+        name = str(
+            item.get("name") or ""
+        ).strip()
+
+
+        if not name:
+            raise ValueError(
+                "У отметки должно быть имя."
+            )
+
+
+        try:
+            lat = float(item.get("lat"))
+            lon = float(item.get("lon"))
+
+
+        except (
+            TypeError,
+            ValueError,
+        ):
+            raise ValueError(
+                "Нужны числовые lat и lon."
+            ) from None
+
+
+        if (
+            not -90 <= lat <= 90
+            or not -180 <= lon <= 180
+        ):
+            raise ValueError(
+                "Координаты вне допустимого "
+                "диапазона."
+            )
+
+
+        marks.append({
+            "id": (
+                f"mark-{int(time.time() * 1000)}"
+                f"-{len(marks)}"
+            ),
+            "name": name,
+            "lat": lat,
+            "lon": lon,
+            "note": str(
+                item.get("note") or ""
+            ).strip() or None,
+            "created_at": _now(),
+        })
+
+
+    _write_json(
+        MARKS_FILE,
+        marks,
+    )
+
+    return marks
+
+
+
+def delete_mark(mark_id: str) -> list[dict]:
+    marks = [
+        mark
+        for mark in read_marks()
+        if mark.get("id") != mark_id
+    ]
+
+
+    _write_json(
+        MARKS_FILE,
+        marks,
+    )
+
+    return marks
+
+
+
+# ────────────────────────────────────────────────────────────
+# Дороги
+# ────────────────────────────────────────────────────────────
+
+
+def _parse_bbox(value: str) -> tuple:
+    parts = [
+        part.strip()
+        for part in str(value).split(",")
+    ]
+
+
+    if len(parts) != 4:
+        raise ValueError(
+            "bbox должен быть в формате "
+            "west,south,east,north."
+        )
+
+
+    try:
+        west, south, east, north = (
+            float(part)
+            for part in parts
+        )
+
+
+    except ValueError:
+        raise ValueError(
+            "bbox должен содержать четыре числа."
+        ) from None
+
+
+    if not (-180 <= west < east <= 180):
+        raise ValueError(
+            "Некорректные долготы в bbox."
+        )
+
+
+    if not (-90 <= south < north <= 90):
+        raise ValueError(
+            "Некорректные широты в bbox."
+        )
+
+
+    return (
+        west,
+        south,
+        east,
+        north,
+    )
+
+
+
+def _overpass_to_geojson(data: dict) -> dict:
+    features = []
+
+
+    for element in data.get("elements") or []:
+        tags = element.get("tags") or {}
+
+
+        if (
+            element.get("type") == "way"
+            and element.get("geometry")
+        ):
+            coordinates = [
+                [
+                    point["lon"],
+                    point["lat"],
+                ]
+                for point in element["geometry"]
+                if point.get("lon") is not None
+                and point.get("lat") is not None
+            ]
+
+
+            if len(coordinates) < 2:
+                continue
+
+
+            features.append({
+                "type": "Feature",
+                "geometry": {
+                    "type": "LineString",
+                    "coordinates": coordinates,
+                },
+                "properties": {
+                    "osm_id": element.get("id"),
+                    "highway": tags.get("highway"),
+                    "name": tags.get("name"),
+                    "ref": tags.get("ref"),
+                },
+            })
+
+
+        elif (
+            element.get("type") == "node"
+            and tags.get("place")
+        ):
+            lat = element.get("lat")
+            lon = element.get("lon")
+
+
+            if lat is None or lon is None:
+                continue
+
+
+            features.append({
+                "type": "Feature",
+                "geometry": {
+                    "type": "Point",
+                    "coordinates": [lon, lat],
+                },
+                "properties": {
+                    "osm_id": element.get("id"),
+                    "place": tags.get("place"),
+                    "name": tags.get("name"),
+                },
+            })
+
+
+    return {
+        "type": "FeatureCollection",
+        "features": features,
+    }
+
+
+
+def roads(bbox: str) -> dict:
+    west, south, east, north = _parse_bbox(
+        bbox,
+    )
+
+    key = (
+        round(west, 3),
+        round(south, 3),
+        round(east, 3),
+        round(north, 3),
+    )
+
+
+    cached = _ROADS_CACHE.get(key)
+
+
+    if cached is not None:
+        return cached
+
+
+    query = f"""
+[out:json][60];
+(
+  way["highway"~"^(secondary|tertiary|unclassified)$"]
+    ({south},{west},{north},{east});
+  node["place"~"^(village|hamlet|town)$"]
+    ({south},{west},{north},{east});
+);
+out geom;
 """
 
 
-def build_html(ghosts: dict, matched: dict) -> None:
-    html = HTML_TPL.replace("{ghosts}", json.dumps(ghosts, ensure_ascii=False))
-    html = html.replace("{matched}", json.dumps(matched, ensure_ascii=False))
-    path = OUT / "ghost_map.html"
-    path.write_text(html, encoding="utf-8")
-    print(f"  → {path.name} собрана")
+    payload = _overpass(
+        query,
+        timeout=60,
+    )
+
+    result = _overpass_to_geojson(payload)
+
+    result["meta"] = {
+        "bbox": [
+            west,
+            south,
+            east,
+            north,
+        ],
+        "count": len(result["features"]),
+    }
 
 
-# ---------------------------------------------------------------- main
+    _ROADS_CACHE.set(key, result)
 
-def main() -> None:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--uyezd", help="имя уезда (напр. новоторжский)")
-    ap.add_argument("--html", action="store_true", help="собрать ghost_map.html")
-    ap.add_argument("--skip-fetch", action="store_true")
-    ap.add_argument("--nominatim", action="store_true",
-                    help="геокодировать несовпавшие через Nominatim (медленно)")
-    args = ap.parse_args()
-
-    names = list(UYEZDS)
-    if args.uyezd:
-        names = [n for n in names if n in args.uyezd.lower()]
-
-    all_rows = []
-    for u in names:
-        print(f"[{u}]")
-        if args.skip_fetch:
-            f = CACHE_DIR / f"{u}.html"
-            html = f.read_text(encoding="utf-8") if f.exists() else None
-            if html is None:
-                print("  ! нет файла в out/raw_html — скачайте вручную")
-                continue
-        else:
-            html = fetch_html(uyezd_url(u), f"{u}.html")
-            if html is None:
-                print("  ! страница не получена; скачайте вручную из pomnirod.ru "
-                      "и положите в out/raw_html/{u}.html".replace("{u}", u))
-                continue
-        rows = parse_snm(html)
-        print(f"  распарсено НП: {len(rows)}")
-        for r in rows:
-            r["uyezd"] = u
-        all_rows.extend(rows)
-
-    if not all_rows:
-        sys.exit("Не распарсено ни одной строки — проверьте HTML.")
-
-    print(f"\nВсего НП: {len(all_rows)}. Загружаю современные деревни OSM…")
-    modern = []
-    for el in fetch_modern_places():
-        t = el.get("tags", {})
-        nm = t.get("name")
-        if not nm:
-            continue
-        lat = el.get("lat") or el.get("center", {}).get("lat")
-        lon = el.get("lon") or el.get("center", {}).get("lon")
-        if lat is None:
-            continue
-        modern.append({"name": nm, "lat": lat, "lon": lon,
-                       "place": t.get("place", "")})
-    print(f"современных НП в OSM: {len(modern)}")
-
-    # индекс по нормализованному имени
-    by_name: dict[str, list[dict]] = {}
-    for m in modern:
-        by_name.setdefault(normalize_name(m["name"]), []).append(m)
-
-    matched, ghosts, unresolved = [], [], []
-    for r in all_rows:
-        candidates = by_name.get(normalize_name(r["name"]), [])
-        hit = None
-        if len(candidates) == 1:
-            hit = candidates[0]
-        elif len(candidates) > 1:
-            hit = candidates[0]  # дубликат имени: берём первый, помечаем
-            r["ambiguous"] = True
-        else:
-            # ищем ближайшее по Левенштейну среди всего индекса
-            best = difflib.get_close_matches(normalize_name(r["name"]),
-                                             list(by_name), n=1, cutoff=0.88)
-            if best:
-                hit = by_name[best[0]][0]
-                r["fuzzy"] = True
-
-        if hit:
-            r.update(lat=hit["lat"], lon=hit["lon"],
-                     match="osm", modern_name=hit["name"])
-            matched.append(r)
-        else:
-            if args.nominatim:
-                res = geocode(r["name"])
-                if res:
-                    r.update(lat=res[0]["lat"], lon=res[0]["lon"],
-                             match="nominatim",
-                             modern_name=res[0]["display"])
-                    matched.append(r)
-                    continue
-            ghosts.append(r)  # без координат; в unresolved.csv
-            unresolved.append(r)
-
-    # Если Nominatim не нужен, в ghosts координат нет — но криволинейные
-    # ситуации, когда в OSM названия нет, а Nominatim его знает, закрывает
-    # флаг --nominatim.
-
-    print("\nСохраняю результаты…")
-    save_geojson(OUT / "snm_1859_all.geojson", to_geojson(matched))
-    save_geojson(OUT / "ghosts.geojson", to_geojson(ghosts))
-
-    with open(OUT / "unresolved.csv", "w", encoding="utf-8-sig", newline="") as f:
-        w = csv.writer(f, delimiter=";")
-        w.writerow(["уезд", "название", "альтернативное", "тип", "при", "жителей"])
-        for r in unresolved:
-            pop = r["numbers"][-2:] if len(r["numbers"]) >= 2 else []
-            w.writerow([r["uyezd"], r["name"], r.get("alias") or "",
-                        r["kind"], r["position"], " + ".join(map(str, pop))])
-    print(f"  → unresolved.csv: {len(unresolved)} НП без координат")
-
-    if args.html:
-        build_html(to_geojson(ghosts), to_geojson(matched))
-
-    print("\nГотово. Совпадений:", len(matched),
-          "| привидений:", len(ghosts),
-          "| неразрешённых:", len(unresolved))
+    return result
 
 
-if __name__ == "__main__":
-    main()
+
+__all__ = [
+    "GenerationBusy",
+    "GhostMapError",
+    "ROOT",
+    "add_marks",
+    "delete_mark",
+    "fetch_uyezd_links",
+    "find_1859_link",
+    "parse_snm",
+    "read_ghosts",
+    "read_marks",
+    "read_meta",
+    "read_outputs",
+    "read_places",
+    "roads",
+    "run_generation",
+    "start_generation",
+    "status",
+]

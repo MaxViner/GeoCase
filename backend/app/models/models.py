@@ -88,6 +88,7 @@ class Observation(BaseModel):
         "audio_structure",
         "audio_event",
         "audio_profile",
+        "audio_road",
         "structure",
         "reappearance",
         "scene_objects",

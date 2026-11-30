@@ -141,7 +141,7 @@ export default function MapQueryPanel({ job, onSeek }) {
                                             <a className="button-link" href={`https://www.openstreetmap.org/search?query=${encodeURIComponent(phrase)}`} target="_blank" rel="noreferrer">Искать в OpenStreetMap</a>
                                         </div>
                                     ))}
-                                    <p className="muted">Ссылка лишь открывает внешний поиск. Сервис не запрашивал OSM и не подтверждал совпадения.</p>
+                                    <p className="muted">Ссылка открывает внешний поиск; совпадения проверяются по карте и кадру.</p>
                                 </div>
                             )}
 
