@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import { COMBINED_SOURCES } from "../constants/labels.js";
-import { retryJobStage, updateObservation } from "../api/jobs.js";
+import { retryJobStage, reviewHypothesis, updateObservation } from "../api/jobs.js";
 import { useJobs } from "./useJobs.js";
 import { useJobPolling } from "./useJobPolling.js";
 import { useVideoPlayer } from "./useVideoPlayer.js";
@@ -81,6 +81,21 @@ export function useVideoAnalysisController() {
 
         try {
             await retryJobStage(jobsState.selectedId, stage);
+            await refresh();
+        } catch (error) {
+            onError(error.message);
+        }
+    };
+
+    const handleReviewHypothesis = async (hypothesisId, payload) => {
+        setError("");
+
+        try {
+            await reviewHypothesis(
+                jobsState.selectedId,
+                hypothesisId,
+                payload,
+            );
             await refresh();
         } catch (error) {
             onError(error.message);
@@ -192,6 +207,7 @@ export function useVideoAnalysisController() {
             handlePauseJob,
             handleResumeJob,
             handleSave,
+            handleReviewHypothesis,
             handleRefreshJobs,
         },
     };

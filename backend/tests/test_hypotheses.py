@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import pytest
+
 from app.services.evidence.contract import (
     build_context,
     enrich_evidence,
 )
 from app.services.geoInspectService.geo import summarize
-from app.services.reportingService.hypotheses import engine
+from app.core.engine import engine
 from app.services.reportingService.conclusions import conclusions
 
 
@@ -130,7 +132,11 @@ def test_foreign_cluster_does_not_support_hypothesis():
     )
 
     assert all("деркач" not in line for line in km["support"])
-    assert any(item["cluster_id"] == "c1" for item in result["hypotheses"])
+    # Канальная характеристика (птица) не порождает свою гипотезу.
+    assert not any(
+        item["cluster_id"] == "c1"
+        for item in result["hypotheses"]
+    )
 
 
 def test_evidence_without_implies_is_neutral():
@@ -239,3 +245,142 @@ def test_summarize_returns_hypotheses_without_limitations():
         {"support", "missing", "next_check"} <= set(item)
         for item in dossier["hypotheses"]
     )
+
+
+# ─────────── ТЗ 2.1.4: канальные правила порождают гипотезы ───────────
+
+
+def _phenology_narrow():
+    """Фенология с узкой полосой внутри априора."""
+    return {
+        "type": "phenology",
+        "cluster_id": "global",
+        "observed": "листва ~80%,Active лето",
+        "weight": 0.7,
+        "orthogonal_group": "season",
+        "implies": {
+            "phase": "летняя вегетация",
+            "leaf_pct": 80,
+            "region": [56.0, 57.2],
+            "time": ["2026-06-01", "2026-08-31"],
+        },
+    }
+
+
+def test_phenology_with_narrow_band_becomes_hypothesis():
+    """ТЗ 2.1.4: видео без GPS/топонимов/км-столбов получает сужение по фенологии."""
+    result = engine.run(
+        [_phenology_narrow()],
+        build_context({"region": [56.0, 58.6]}, 60.0),
+    )
+
+    assert result["no_data_rationale"] is None
+    assert len(result["hypotheses"]) == 1
+    assert result["hypotheses"][0]["rule_id"] == "R3"
+    assert result["hypotheses"][0]["narrowed"] is True
+    assert result["band"]["narrowed"] is True
+
+
+def test_phenology_wide_band_does_not_become_hypothesis():
+    """ТЗ 2.3.2: широкая «канал-улика» (совпадает с априором) — не гипотеза."""
+    # Полоса шире априора — не сужает, остаётся аргументом внутри R1
+    wide = {
+        "type": "phenology",
+        "cluster_id": "global",
+        "observed": "листва берёз ~30%",
+        "weight": 0.7,
+        "orthogonal_group": "season",
+        "implies": {
+            "phase": "листва",
+            "leaf_pct": 30,
+            "region": [50.0, 70.0],
+            "time": ["2026-05-03", "2026-05-09"],
+        },
+    }
+
+    result = engine.run(
+        [wide, _km_post(cluster_id="c3")],
+        build_context({"region": [56.0, 58.6]}, 60.0),
+    )
+    rule_ids = {item["rule_id"] for item in result["hypotheses"]}
+
+    assert "R3" not in rule_ids
+    assert "R1" in rule_ids
+
+
+def test_bird_range_narrows_prior_as_hypothesis():
+    """ТЗ 2.1.4: узкий ареал птицы сужает полосу и даёт гипотезу R4."""
+    bird = {
+        "type": "bird",
+        "cluster_id": "global",
+        "observed": "деркач (Crex crex)",
+        "weight": 0.8,
+        "orthogonal_group": "season",
+        "implies": {
+            "species": "Crex crex",
+            "region": [56.0, 56.9],
+            "time": ["2026-05-01", "2026-07-31"],
+        },
+    }
+
+    result = engine.run([bird], build_context({"region": [56.0, 58.6]}, 0.0))
+    rule_ids = {item["rule_id"] for item in result["hypotheses"]}
+
+    assert "R4" in rule_ids
+    assert result["band"]["narrowed"] is True
+
+
+# ─────────── ТЗ 2.1.3: подтверждённые координаты у R2 ───────────
+
+
+def test_confirmed_place_name_gets_coordinates():
+    """ТЗ 2.1.3: location.py пишет details.lat/lon — движок читает их в points."""
+    place = {
+        "type": "place_name",
+        "cluster_id": "c1",
+        "observed": "Тверь",
+        "weight": 0.8,
+        "orthogonal_group": "toponym",
+        "implies": {"text": "Тверь"},
+        "details": {
+            "validation": "confirmed",
+            "latitude": 56.8587,
+            "longitude": 35.9176,
+        },
+    }
+
+    result = engine.run(
+        [place],
+        build_context({"region": [56.0, 58.6]}, 0.0),
+    )
+    hyp = result["hypotheses"][0]
+
+    assert hyp["rule_id"] == "R2"
+    points = hyp["geometry"]["points"]
+    assert points
+    assert points[0]["lat"] == pytest.approx(56.8587)
+    assert points[0]["lon"] == pytest.approx(35.9176)
+    assert "56.85870, 35.91760" in hyp["statement"]
+
+
+def test_unconfirmed_place_name_has_no_points():
+    """Без validation=confirmed координат в геометрии нет."""
+    place = {
+        "type": "place_name",
+        "cluster_id": "c1",
+        "observed": "Заборовье",
+        "weight": 0.6,
+        "orthogonal_group": "toponym",
+        "implies": {"text": "Заборовье"},
+        "details": {"validation": "unverified"},
+    }
+
+    result = engine.run(
+        [place],
+        build_context({"region": [56.0, 58.6]}, 0.0),
+    )
+    hyp = result["hypotheses"][0]
+
+    assert hyp["rule_id"] == "R2"
+    assert hyp["geometry"]["points"] == []
+    assert "справочником" not in hyp["statement"]

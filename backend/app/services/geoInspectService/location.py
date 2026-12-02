@@ -23,7 +23,7 @@ from app.services.geoInspectService.geo import (
     summarize,
 )
 from app.services.geoInspectService.place_validation import NominatimValidator
-from app.services.evidence.contract import enrich_evidence
+from app.core.evidence.contract import enrich_evidence
 from app.services.weakCluesService import collect_weak_clues
 from app.utils.observations import observation
 
@@ -83,7 +83,8 @@ def extract_location_evidence(
 
     evidence.extend(_visual_evidence(stages, duration))
     evidence.extend(_road_evidence(stages, duration))
-    evidence.extend(_audio_evidence(stages, duration))
+    audio_evidence, rejected_sounds = _audio_evidence(stages, duration)
+    evidence.extend(audio_evidence)
     evidence.extend(_scene_evidence(stages, duration))
     evidence.extend(_structure_evidence(stages, duration))
 
@@ -99,7 +100,40 @@ def extract_location_evidence(
 
     progress(75, "Формирую локационное досье")
 
-    dossier = summarize(evidence, profile, duration)
+    dossier = summarize(
+        evidence,
+        profile,
+        duration,
+        resolve_network=True,
+    )
+    dossier["rejected_sounds"] = rejected_sounds
+
+    if rejected_sounds:
+        rejected_lines = []
+
+        for item in rejected_sounds:
+            label = item.get("label_ru") or "звук"
+            seconds = item.get("total_seconds")
+            confidence = item.get("max_confidence")
+            measured = []
+
+            if seconds is not None:
+                measured.append(f"{seconds:g} с")
+
+            if confidence is not None:
+                measured.append(f"{round(float(confidence) * 100)}%")
+
+            suffix = f" ({', '.join(measured)})" if measured else ""
+            rejected_lines.append(
+                f"Отбраковано звуком: „{label}“{suffix} — "
+                f"{item.get('reason') or 'ниже порога'}"
+            )
+
+        dossier["summary"] = (
+            str(dossier.get("summary") or "")
+            + "\n"
+            + "\n".join(rejected_lines)
+        )
 
     observations = _build_observations(
         evidence,
@@ -147,6 +181,7 @@ def extract_location_evidence(
         "dossier": dossier,
         "artifact": storage.relative(dossier_path),
         "observations": observations,
+        "rejected_sounds": rejected_sounds,
         "note": note,
     }
 
@@ -189,6 +224,8 @@ def _validate_place(found: dict, item: dict, validator: NominatimValidator) -> N
 
     if status == "unknown":
         details["validation"] = "unknown"
+        details["rejected"] = True
+        details["rejected_text"] = query
         details["validation_note"] = (
             "топоним не найден в справочнике, гипотеза R2 не строится"
         )
@@ -506,21 +543,77 @@ def _road_evidence(
     }]
 
 
+WATER_SOUND_KINDS = frozenset({
+    "water",
+    "waterfall",
+    "stream",
+    "river",
+    "lake",
+    "ocean",
+    "sea",
+    "boat",
+    "sailboat",
+    "motorboat",
+    "water_vehicle",
+})
+
+
 def _audio_evidence(
     stages: dict,
     duration: float,
-) -> list[dict]:
+) -> tuple[list[dict], list[dict]]:
     result = stages.get("audio_structure", {}).get(
         "result",
         {},
     )
     summary = result.get("sound_summary") or []
     profile = result.get("profile") or {}
+    rejected = list(result.get("rejected_sounds") or [])
+    visual_water = _visual_water(stages)
 
     evidence = []
 
-    # 1. Семантические звуки — приоритет (поезд, колокол, сирена…)
-    for item in summary[:6]:
+    # 1. Семантические звуки — только прошедшие пороги уверенности и
+    # длительности. Водные классы дополнительно сверяются со сценой:
+    # мягкие визуальные признаки не подтверждают воду.
+    for item in summary[:8]:
+        raw_kind = str(item.get("kind") or "")
+        kind = raw_kind.casefold().replace(" ", "_").replace(",", "")
+        is_water = (
+            kind in WATER_SOUND_KINDS
+            or kind.startswith("water")
+            or kind.startswith("boat")
+            or kind.startswith("sailboat")
+            or kind.startswith("motorboat")
+        )
+
+        if item.get("accepted") is False:
+            continue
+
+        if is_water and not visual_water:
+            rejected.append({
+                "label_ru": item.get("label_ru"),
+                "kind": raw_kind,
+                "total_seconds": item.get("duration_seconds")
+                or item.get("total_seconds"),
+                "max_confidence": item.get("max_confidence"),
+                "reason": "вода в кадрах не обнаружена",
+                "origin": "sound_event",
+            })
+            continue
+
+        details = {
+            "sound_kind": raw_kind,
+            "importance": item.get("importance"),
+            "intervals": item.get("intervals", [])[:5],
+            "duration_seconds": item.get("duration_seconds")
+            or item.get("total_seconds"),
+            "origin": "audio_semantic",
+        }
+
+        if is_water:
+            details["visual_water_confirmed"] = True
+
         evidence.append({
             "kind": "sound_event",
             "label": (
@@ -541,12 +634,7 @@ def _audio_evidence(
             "end": duration,
             "artifact": None,
             "frame_artifact": None,
-            "details": {
-                "sound_kind": item.get("kind"),
-                "importance": item.get("importance"),
-                "intervals": item.get("intervals", [])[:5],
-                "origin": "audio_semantic",
-            },
+            "details": details,
         })
 
     # 2. Общий профиль — низкий приоритет
@@ -572,7 +660,33 @@ def _audio_evidence(
             },
         })
 
-    return evidence
+    return evidence, rejected
+
+
+def _visual_water(stages: dict) -> bool:
+    """Уверенная сегментация воды, а не мягкий признак поверхности."""
+
+    result = stages.get("visual_analysis", {}).get("result", {})
+    method = str(result.get("method") or "").lower()
+
+    if "segformer" not in method:
+        return False
+
+    labels = {"water", "river", "lake", "sea", "вода", "река", "озеро"}
+
+    for frame in result.get("frames") or []:
+        for item in frame.get("objects") or []:
+            label = str(
+                item.get("label") or item.get("label_ru") or ""
+            ).casefold()
+
+            if label not in labels:
+                continue
+
+            if float(item.get("confidence") or 0.0) >= 0.5:
+                return True
+
+    return False
 
 def _scene_evidence(
     stages: dict,

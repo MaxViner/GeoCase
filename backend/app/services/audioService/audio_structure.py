@@ -18,6 +18,12 @@ from pathlib import Path
 
 import numpy as np
 
+from app.config import (
+    BIRDNET_MIN_CONFIDENCE,
+    BIRDNET_MIN_DURATION_SECONDS,
+    SOUND_MIN_CONFIDENCE,
+    SOUND_MIN_DURATION_SECONDS,
+)
 from app.storage import StorageService
 from app.utils.commands import command
 from app.utils.errors import SkipStage
@@ -43,7 +49,11 @@ def extract_audio_structure(
     video: Path,
     prepared: dict,
     progress,
+    options: dict | None = None,
 ) -> dict:
+    options = options or {}
+    min_seconds, min_confidence = _sound_thresholds(options)
+    bird_seconds, bird_confidence = _bird_thresholds(options)
     if not prepared["has_audio"]:
         raise SkipStage("Аудиодорожки нет.")
 
@@ -80,6 +90,11 @@ def extract_audio_structure(
             detector = YamnetDetector()
             sound_events = detector.analyze(waveform)
             sound_summary = summarize(sound_events)
+            sound_summary = _mark_sound_acceptance(
+                sound_summary,
+                min_seconds,
+                min_confidence,
+            )
         except Exception as error:
             sound_model_note = (
                 f"YAMNet недоступен: {str(error)[:200]}"
@@ -115,6 +130,11 @@ def extract_audio_structure(
                 bird_species,
                 float(prepared.get("duration") or 0.0),
             )
+            bird_clues = _mark_bird_acceptance(
+                bird_clues,
+                bird_seconds,
+                bird_confidence,
+            )
             bird_model_note = bird_result.get("note")
         except Exception as error:  # noqa: BLE001
             bird_model_note = (
@@ -124,6 +144,7 @@ def extract_audio_structure(
         bird_model_note = birdnet.model_note()
 
     road_class = infrastructure.classify_road_noise(profile)
+    rejected_sounds = _rejected_audio(sound_summary, bird_clues)
 
     progress(90, "Формирую наблюдения")
     observations = _build_observations(
@@ -142,6 +163,13 @@ def extract_audio_structure(
         "bird_species": bird_species,
         "bird_clues": bird_clues,
         "bird_model_note": bird_model_note,
+        "rejected_sounds": rejected_sounds,
+        "sound_thresholds": {
+            "min_seconds": min_seconds,
+            "min_confidence": min_confidence,
+            "bird_min_seconds": bird_seconds,
+            "bird_min_confidence": bird_confidence,
+        },
         "road_noise": (
             {"road_class": road_class}
             if road_class else None
@@ -155,6 +183,145 @@ def extract_audio_structure(
             "Совпадение класса уточняйте по кадру и соседним звукам."
         ),
     }
+
+
+def _sound_thresholds(options: dict) -> tuple[float, float]:
+    seconds = float(
+        options.get("sound_min_seconds", SOUND_MIN_DURATION_SECONDS)
+    )
+    confidence = float(
+        options.get(
+            "sound_min_confidence",
+            round(SOUND_MIN_CONFIDENCE * 100),
+        )
+    )
+
+    if confidence > 1:
+        confidence /= 100.0
+
+    return max(0.0, seconds), max(0.0, min(1.0, confidence))
+
+
+def _bird_thresholds(options: dict) -> tuple[float, float]:
+    seconds = float(
+        options.get(
+            "bird_min_seconds",
+            BIRDNET_MIN_DURATION_SECONDS,
+        )
+    )
+    confidence = float(
+        options.get(
+            "bird_min_confidence",
+            round(BIRDNET_MIN_CONFIDENCE * 100),
+        )
+    )
+
+    if confidence > 1:
+        confidence /= 100.0
+
+    return max(0.0, seconds), max(0.0, min(1.0, confidence))
+
+
+def _mark_sound_acceptance(
+    summary: list[dict],
+    min_seconds: float,
+    min_confidence: float,
+) -> list[dict]:
+    """Пометить звуки, которые действительно годятся в улики."""
+
+    for item in summary:
+        seconds = float(item.get("total_seconds") or 0.0)
+        confidence = float(item.get("max_confidence") or 0.0)
+        reasons = []
+
+        if seconds < min_seconds:
+            reasons.append(
+                f"длительность {seconds:g} с < {min_seconds:g} с"
+            )
+
+        if confidence < min_confidence:
+            reasons.append(
+                f"уверенность {round(confidence * 100)}% < "
+                f"{round(min_confidence * 100)}%"
+            )
+
+        item["duration_seconds"] = round(seconds, 2)
+        item["accepted"] = not reasons
+        item["reject_reason"] = (
+            "; ".join(reasons) if reasons else None
+        )
+
+    return summary
+
+
+def _mark_bird_acceptance(
+    clues: list[dict],
+    min_seconds: float,
+    min_confidence: float,
+) -> list[dict]:
+    """Порог для BirdNET: короткое срабатывание не считается уликой."""
+
+    for item in clues:
+        details = item.get("details") or {}
+        windows = int(details.get("windows") or 0)
+        seconds = windows * 3.0
+        confidence = float(item.get("confidence") or 0.0)
+        reasons = []
+
+        if seconds and seconds < min_seconds:
+            reasons.append(
+                f"длительность {seconds:g} с < {min_seconds:g} с"
+            )
+
+        if confidence < min_confidence:
+            reasons.append(
+                f"уверенность {round(confidence * 100)}% < "
+                f"{round(min_confidence * 100)}%"
+            )
+
+        item["duration_seconds"] = round(seconds, 2)
+        item["accepted"] = not reasons
+        item["reject_reason"] = (
+            "; ".join(reasons) if reasons else None
+        )
+
+    return clues
+
+
+def _rejected_audio(
+    summary: list[dict],
+    bird_clues: list[dict],
+) -> list[dict]:
+    result = []
+
+    for item in summary:
+        if item.get("accepted", True):
+            continue
+
+        result.append({
+            "label_ru": item.get("label_ru"),
+            "kind": item.get("kind"),
+            "total_seconds": item.get("duration_seconds"),
+            "max_confidence": item.get("max_confidence"),
+            "reason": item.get("reject_reason"),
+            "origin": "sound_event",
+        })
+
+    for item in bird_clues:
+        if item.get("accepted", True):
+            continue
+
+        details = item.get("details") or {}
+        result.append({
+            "label_ru": details.get("label_ru"),
+            "kind": "bird_species",
+            "total_seconds": item.get("duration_seconds"),
+            "max_confidence": item.get("confidence"),
+            "reason": item.get("reject_reason"),
+            "origin": "birdnet",
+        })
+
+    return result
 
 
 # ─────────────────────── профиль громкости ───────────────────────

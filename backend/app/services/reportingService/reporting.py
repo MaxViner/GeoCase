@@ -10,6 +10,7 @@ from app.services.geoInspectService.geo_visual import verify_scene_visuals
 from app.services import text_sources
 from app.core.jobs import job_folder
 from app.services.mapService.map_query import generate_map_queries
+from app.services.syncService.stage import funnel_progress
 
 
 ARCHIVE = re.compile(
@@ -624,6 +625,24 @@ def render_report(job):
              f"**Видео:** {_md(job.get('name')) or 'без названия'}"
              + (f" · {_time(duration)}" if duration is not None else ""), "",
              "**Координаты камеры не определены.** Речь — утверждения автора, а не проверенные сведения о местности. Внешние источники не запрашивались.", ""]
+    snapshots = job.get("funnel_snapshots") or []
+    progress_line = funnel_progress(snapshots)
+    closed = job.get("funnel_closed") or {}
+
+    if closed.get("closed"):
+        lines += ["## Воронка сужения области поиска", "",
+                  f"Ранний выход: {closed.get('reason')}.", ""]
+
+        if job.get("report_shortened"):
+            lines += [
+                "**Отчёт сокращён:** остановлено на стадии "
+                f"{closed.get('stage') or '—'}; полный прогон покажет "
+                "стеки, кропы и портреты сцен, которые пропущены.",
+                "",
+            ]
+    elif progress_line:
+        lines += ["## Воронка сужения области поиска", "",
+                  f"{progress_line}.", ""]
     region_claims = [claim for claim in geo["claims"] if claim.get("subject") == "region"]
     if region_claims:
         lines += ["## Регион, указанный в видео", ""]

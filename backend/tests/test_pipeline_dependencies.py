@@ -18,9 +18,14 @@ def _state(status: str = "completed") -> dict:
     return {"status": status, "result": {}}
 
 
-def test_dependency_map_covers_every_stage_and_future_selection():
-    assert set(REQUIRES) == set(STAGES) | {"frame_selection"}
+def test_dependency_map_covers_every_stage():
+    assert set(REQUIRES) == set(STAGES)
     assert set(OPTIONAL) == set(REQUIRES)
+
+    # Автоотбор кадров — подэтап visual_analysis, а не отдельная стадия.
+    assert "frame_selection" not in STAGES
+    assert "map_area" in STAGES
+    assert STAGES[-1] == "map_area"
 
     for stage in REQUIRES:
         assert not set(REQUIRES[stage]) & set(OPTIONAL[stage]), stage

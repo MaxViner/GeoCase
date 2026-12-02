@@ -21,6 +21,7 @@ from uuid import uuid4
 from app.config import MAP_SEARCH_ENABLED
 from app.core.executor import is_paused
 from app.core.jobs import load_job, mutate_job
+from app.core.map_area.stage import extract_map_area
 from app.services.mapLocalizationService.stage import (
     extract_map_localization,
 )
@@ -118,7 +119,33 @@ def recompute(
 
         current["map_search_overrides"] = merged
 
+        # Ручные правки — это улики движка: обновляем досье тем же
+        # результатом, иначе отчёт и карта показывают разные версии.
+        engine = result.get("engine") or None
+
+        if engine and "location_evidence" in (
+            current.get("stages") or {}
+        ):
+            dossier = _ensure_state(
+                current,
+                "location_evidence",
+            ).setdefault("result", {}).setdefault("dossier", {})
+            dossier.update(
+                hypotheses=engine.get("hypotheses") or [],
+                summary=engine.get("summary") or dossier.get("summary"),
+                confidence_label=(
+                    engine.get("confidence_label")
+                    or dossier.get("confidence_label")
+                ),
+                date_window=engine.get("date_window"),
+                band=engine.get("band"),
+                narrowing_note=engine.get("narrowing_note"),
+                conflicts=engine.get("conflicts") or [],
+                manual_evidence=engine.get("manual_evidence") or [],
+            )
+
     mutate_job(job_id, _complete)
+    _refresh_map_area(job_id, run_id)
 
     return {**result, "run_id": run_id}
 
@@ -193,6 +220,56 @@ def collect_inputs_preview(stages: dict, storage, overrides: dict) -> dict:
     from app.services.mapLocalizationService.inputs import collect_inputs
 
     return collect_inputs(stages, storage, overrides)
+
+
+def _refresh_map_area(job_id: str, run_id: str) -> None:
+    """Обновить финальный слой карты тем же ручным состоянием."""
+
+    job = load_job(job_id)
+
+    if "map_area" not in (job.get("stages") or {}):
+        return
+
+    storage = StorageService.for_run(job_id, run_id)
+    storage.ensure_dirs()
+
+    try:
+        result = extract_map_area(
+            storage,
+            job.get("stages") or {},
+            job.get("options") or {},
+        )
+    except Exception:
+        # Презентационный слой не должен ломать пересчёт: старые
+        # полосы и точки остаются, карта локализации уже обновлена.
+        return
+
+    observations = result.pop("observations", [])
+
+    def _update(current: dict) -> None:
+        state = _ensure_state(current, "map_area")
+
+        if state.get("run_id"):
+            state["history"].append({
+                "run_id": state["run_id"],
+                "result_run_id": state.get("result_run_id"),
+                "result": state.get("result"),
+                "observations": state.get("observations"),
+            })
+
+        state.update(
+            status="completed",
+            run_id=run_id,
+            result_run_id=run_id,
+            result=result,
+            observations=observations,
+            note=result.get("note"),
+            error=None,
+            progress=100.0,
+            progress_message=None,
+        )
+
+    mutate_job(job_id, _update)
 
 
 def _ensure_state(job: dict, stage: str) -> dict:

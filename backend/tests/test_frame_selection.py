@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from app.config import MAX_ANALYSIS_FRAMES
+from app.config import MAX_ANALYSIS_FRAMES, STAGE_WEIGHTS
 from app.core.pipeline import OPTIONAL, REQUIRES, STAGES
 from app.services.frameSelectionService import stage as selection_stage
 from app.services.frameSelectionService.clustering import (
@@ -251,8 +251,10 @@ def test_selection_frames_are_reused_by_visual_analysis(tmp_path):
     assert frames[0]["path"] == artifact
 
 
-def test_pipeline_places_selection_before_visual_analysis():
-    assert "frame_selection" in STAGES
-    assert STAGES.index("frame_selection") < STAGES.index("visual_analysis")
-    assert REQUIRES["frame_selection"] == ("prepare",)
-    assert "frame_selection" in OPTIONAL["visual_analysis"]
+def test_selection_runs_inside_visual_analysis():
+    # Автоотбор — первый подэтап visual_analysis, отдельной стадии нет.
+    assert "frame_selection" not in STAGES
+    assert "visual_analysis" in STAGES
+    assert "frame_selection" not in REQUIRES
+    assert "frame_selection" not in OPTIONAL["visual_analysis"]
+    assert "frame_selection" not in STAGE_WEIGHTS

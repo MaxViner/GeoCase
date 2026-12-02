@@ -30,9 +30,9 @@ DEFAULT_ANALYSIS_FRAMES = 500
 MAX_ANALYSIS_FRAMES = 2000
 MIN_FRAME_SPACING_SECONDS = 0.35
 
-# ─────────────────── отбор кадров (frame_selection) ───────────────────
+# ─────────────────── отбор кадров (подэтап visual_analysis) ───────────────────
 #
-# Бюджет MAX_ANALYSIS_FRAMES — потолок, а не цель: стадия сама решает,
+# Бюджет MAX_ANALYSIS_FRAMES — потолок, а не цель: подэтап сам решает,
 # сколько кадров реально нужно. Скрининг идёт на низком FPS и уменьшенном
 # разрешении, поэтому дешёвый; финальные кадры извлекаются в полном
 # разрешении только для отобранных моментов.
@@ -106,6 +106,16 @@ OCR_MODEL_DIR = MODELS_DIR / "rapidocr"
 OCR_REC_MODEL = OCR_MODEL_DIR / "cyrillic_PP-OCRv3_rec_infer.onnx"
 OCR_REC_DICT = OCR_MODEL_DIR / "cyrillic_dict.txt"
 
+# ─────────────────── звуковые события: пороги значимости ───────────────────
+#
+# Короткое срабатывание классификатора (например, 0.96 с «водопада») —
+# это фон, а не улика. Класс попадает в улики, только если уверенность
+# и суммарная длительность участков одновременно выше порогов.
+SOUND_MIN_CONFIDENCE = 0.5
+SOUND_MIN_DURATION_SECONDS = 2.0
+BIRDNET_MIN_CONFIDENCE = 0.4
+BIRDNET_MIN_DURATION_SECONDS = 1.5
+
 # ─────────────────────── фильтр галлюцинаций ASR ───────────────────────
 #
 # Whisper на шуме и тишине любит выдавать уверенные «фантомные»
@@ -149,6 +159,57 @@ NOMINATIM_UNAVAILABLE_COOLDOWN = 120.0
 # настройка: профиль задания (profile.region) по-прежнему имеет
 # приоритет, а это значение — только запасная полоса.
 DEFAULT_REGION = [56.0, 58.6]
+
+# Страна съёмки по голосам каналов (ТЗ 2.2.1). Если топ-страна в
+# досье набрала больше COUNTRY_CONTEXT_MIN_SCORE, движок заменяет
+# DEFAULT_REGION её bbox — иначе видео из Казахстана искалось бы в
+# Тверской области. Значения — грубые прямоугольники страны,
+# достаточные для «широкой области», а не для точной границы.
+COUNTRY_BBOX = {
+    "RU": {"lat_min": 41.0, "lat_max": 82.0, "lon_min": 19.0, "lon_max": 180.0},
+    "KZ": {"lat_min": 40.5, "lat_max": 55.5, "lon_min": 46.5, "lon_max": 87.5},
+    "BY": {"lat_min": 51.2, "lat_max": 56.2, "lon_min": 23.1, "lon_max": 32.8},
+    "UA": {"lat_min": 44.3, "lat_max": 52.4, "lon_min": 22.1, "lon_max": 40.3},
+    "MD": {"lat_min": 45.4, "lat_max": 48.5, "lon_min": 26.6, "lon_max": 30.2},
+    "GE": {"lat_min": 41.0, "lat_max": 43.6, "lon_min": 40.0, "lon_max": 46.7},
+    "AM": {"lat_min": 38.8, "lat_max": 41.3, "lon_min": 43.4, "lon_max": 46.6},
+    "AZ": {"lat_min": 38.3, "lat_max": 41.9, "lon_min": 44.7, "lon_max": 50.4},
+    "UZ": {"lat_min": 37.1, "lat_max": 45.6, "lon_min": 55.9, "lon_max": 73.2},
+    "KG": {"lat_min": 39.1, "lat_max": 43.3, "lon_min": 69.2, "lon_max": 80.3},
+    "TJ": {"lat_min": 36.6, "lat_max": 41.1, "lon_min": 67.3, "lon_max": 75.2},
+    "LV": {"lat_min": 55.6, "lat_max": 58.1, "lon_min": 20.9, "lon_max": 28.2},
+    "LT": {"lat_min": 53.8, "lat_max": 56.5, "lon_min": 20.9, "lon_max": 26.9},
+    "EE": {"lat_min": 57.5, "lat_max": 59.7, "lon_min": 21.7, "lon_max": 28.2},
+    "FI": {"lat_min": 59.8, "lat_max": 70.1, "lon_min": 19.5, "lon_max": 31.6},
+    "PL": {"lat_min": 49.0, "lat_max": 54.9, "lon_min": 14.1, "lon_max": 24.2},
+    "MN": {"lat_min": 41.5, "lat_max": 52.2, "lon_min": 87.7, "lon_max": 119.9},
+    "CN": {"lat_min": 18.1, "lat_max": 53.6, "lon_min": 73.5, "lon_max": 135.1},
+    "TR": {"lat_min": 35.8, "lat_max": 42.1, "lon_min": 25.6, "lon_max": 44.8},
+}
+
+COUNTRY_CONTEXT_MIN_SCORE = 0.5
+
+# ─────────────────── критерии раннего выхода (ТЗ 1.2.2–1.2.5) ───────────────────
+#
+# Ранний выход разрешён только при выполнении ВСЕХ условий сразу:
+# уверенность топ-гипотезы, узкая область, отрыв от второй гипотезы,
+# отсутствие конфликтов и достаточное ортогональное покрытие. Жёсткие
+# улики (GPS, подтверждённый адрес, км-столб с точкой OSM) считаются
+# валидированными и сами по себе дают ортогональное покрытие.
+FUNNEL_EARLY_EXIT_ENABLED = True
+EARLY_EXIT_MIN_CONFIDENCE = 0.6
+EARLY_EXIT_MAX_AREA_SIDE_KM = 50.0
+EARLY_EXIT_MIN_LL_MARGIN = 1.0
+EARLY_EXIT_MIN_GROUPS = 2
+
+# Этапы, которые нельзя пропускать при закрытии воронки: без них не
+# будет ни досье, ни карты, ни отчёта — только «пустая» остановка.
+EARLY_EXIT_KEEP_STAGES = (
+    "location_evidence",
+    "summary",
+    "map_localization",
+    "map_area",
+)
 
 # Радиус вокруг найденной OSM-точки километрового столба. Узкая
 # полоса нужна, чтобы km_post_match действительно выделял гипотезу.
@@ -285,12 +346,12 @@ STAGE_WEIGHTS = {
     "speech": 9.0,
     "audio_structure": 3.0,
     "structure": 3.0,
-    "frame_selection": 2.0,
-    "visual_analysis": 27.0,
+    "visual_analysis": 29.0,
     "place_profile": 17.0,
     "location_evidence": 8.0,
     "summary": 4.0,
     "video_structure": 3.0,
     "location_prompt": 9.0,
-    "map_localization": 4.0,
+    "map_localization": 3.0,
+    "map_area": 1.0,
 }

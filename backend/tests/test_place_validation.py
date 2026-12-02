@@ -12,7 +12,7 @@ from app.services.geoInspectService.location import (
 from app.services.geoInspectService.place_validation import (
     NominatimValidator,
 )
-from app.services.reportingService.hypotheses import engine
+from app.core.engine import engine
 
 
 class FakeValidator:

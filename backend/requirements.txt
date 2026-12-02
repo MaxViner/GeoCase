@@ -3,12 +3,11 @@ python-multipart
 uvicorn[standard]
 pydantic
 numpy
-opencv-python
+opencv-python-headless
 pillow
 scenedetect
 faster-whisper
 rapidocr-onnxruntime
-transformers
-torch
 onnxruntime
-sahi
+requests
+librosa

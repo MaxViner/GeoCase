@@ -191,3 +191,30 @@
 .dossier-hypothesis-check {
     color: var(--text-primary);
 }
+
+
+.dossier-candidates {
+    margin: 4px 0 0;
+    padding-left: 18px;
+    display: grid;
+    gap: 2px;
+}
+
+
+.dossier-candidates a {
+    color: var(--accent-strong);
+    text-decoration: none;
+}
+
+
+.dossier-candidates a:hover {
+    text-decoration: underline;
+}
+
+
+.dossier-review {
+    margin-top: 10px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}

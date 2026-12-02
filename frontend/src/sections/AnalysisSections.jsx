@@ -18,6 +18,7 @@ export default function AnalysisSections({
     onSeek,
     onError,
     onRetry,
+    onReview,
 }) {
     return (
         <>
@@ -53,7 +54,7 @@ export default function AnalysisSections({
             </Section>
 
             <Section id="section-dossier">
-                <LocationDossier job={job} />
+                <LocationDossier job={job} onReview={onReview} />
             </Section>
 
             <Section id="section-location-prompt">

@@ -71,7 +71,14 @@ function textOf(item) {
     }
 
     if (item && typeof item === "object") {
-        return String(item.text ?? item.label ?? "");
+        return String(
+            item.text
+            ?? item.label
+            ?? item.name
+            ?? item.display
+            ?? item.code
+            ?? "",
+        );
     }
 
     return "";
@@ -117,7 +124,7 @@ function draftFromFields(fields) {
 
     return {
         place_queries: asList(byId.get("place_queries")).map(textOf).join("\n"),
-        region_query: byId.get("region_query") || "",
+        region_query: textOf(byId.get("region_query")),
         road_posts: asList(byId.get("road_posts")).map(postText).join("\n"),
         latitude_band: {
             from: band[0] ?? "",
@@ -127,7 +134,7 @@ function draftFromFields(fields) {
             from: dates[0] || "",
             to: dates[1] || "",
         },
-        country: byId.get("country") || "",
+        country: textOf(byId.get("country")),
         landscape: asList(byId.get("landscape")).join(", "),
         exclude_areas: asList(byId.get("exclude_areas")).map(bboxText).join("\n"),
         center: {

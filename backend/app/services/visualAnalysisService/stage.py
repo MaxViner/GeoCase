@@ -31,9 +31,10 @@ from typing import Callable
 
 from PIL import Image
 
+from app.services.frameSelectionService import extract_frame_selection
 from app.services.mediaService.frames import (
     analysis_frame_count,
-    selection_frames,
+    frames_from_selection,
     stage_frames,
 )
 from app.services.visualAnalysisService import (
@@ -54,8 +55,10 @@ from app.utils.errors import PauseRequested
 from app.utils.observations import observation
 
 
-# Доли прогресса подэтапов, как в ТЗ:
-# метрики 15, детекция 45, OCR 10, сегментация 20, лица 5, сводка 5.
+# Доли прогресса подэтапов. Автоотбор кадров — первый подэтап:
+# отбор 5, метрики 15, детекция 45, OCR 10, сегментация 20,
+# лица 5, сводка 5.
+SELECTION_SHARE = 5.0
 METRICS_SHARE = 15.0
 DETECTION_SHARE = 45.0
 OCR_SHARE = 10.0
@@ -86,14 +89,26 @@ def extract_visual_analysis(
 
     count = analysis_frame_count(options)
 
-    frames = selection_frames(stages, storage)
+    # Первый подэтап: автоотбор кадров. Он сканирует весь ролик на
+    # низком разрешении, а тяжёлые модели ниже работают только по
+    # отобранным кадрам. Сбой отбора не роняет стадию: используется
+    # прежняя равномерная выборка с явной причиной.
+    selection = _select_frames(
+        storage,
+        video,
+        duration,
+        stages,
+        options,
+        _scaled(progress, 0.0, SELECTION_SHARE),
+    )
+    frames = frames_from_selection(selection, storage)
+    selection_fallback = not bool(frames)
 
-    if frames:
+    if selection_fallback:
         progress(
-            0,
-            f"Кадры взяты из автоотбора: {len(frames)}",
+            SELECTION_SHARE,
+            "Автоотбор не дал кадров: равномерная выборка",
         )
-    else:
         frames = stage_frames(
             folder=storage.folder,
             run_folder=storage.run_dir,
@@ -103,11 +118,33 @@ def extract_visual_analysis(
             count=count,
             prefix="visual",
         )
+        selection = {
+            **selection,
+            "enabled": False,
+            "fallback": True,
+            "fallback_reason": (
+                selection.get("error")
+                or selection.get("fallback_reason")
+                or "автоотбор не вернул кадры"
+            ),
+        }
+    else:
+        progress(
+            SELECTION_SHARE,
+            f"Отобрано кадров: {len(frames)}",
+        )
 
     if not frames:
         raise RuntimeError(
             "Не удалось получить кадры для визуального анализа."
         )
+
+    # Дальше подэтапы занимают оставшиеся 95% прогресса.
+    progress = _scaled(
+        progress,
+        SELECTION_SHARE,
+        100.0 - SELECTION_SHARE,
+    )
 
     timings: dict[str, int] = {}
     errors: list[dict] = []
@@ -370,6 +407,8 @@ def extract_visual_analysis(
         "method": segments_result.get("method"),
         "model": segments_result.get("model"),
         "segmentation_error": segments_result.get("model_error"),
+        "frame_selection": selection,
+        "selection_fallback": selection_fallback,
         "requested_frames": count,
         "sampled_frames": len(frames),
         "successful_frames": len(analyzed),
@@ -394,10 +433,62 @@ def extract_visual_analysis(
             "Метрики, семантическая разметка, гео-улики "
             "(Grounding DINO + SAM2), текст на кропах и лица "
             "собраны в один проход. Это визуальные улики, а не "
-            "подтверждённые координаты.",
+            "подтверждённые координаты. "
+            + _selection_note(selection),
             text_result.get("note"),
         ),
     }
+
+
+def _select_frames(
+    storage: StorageService,
+    video: Path,
+    duration: float,
+    stages: dict,
+    options: dict,
+    progress: Callable[[float, str], None],
+) -> dict:
+    """Запустить автоотбор как первый подэтап visual_analysis."""
+
+    if options.get("frame_selection", True) is False:
+        progress(100, "Автоотбор кадров отключён в настройках")
+
+        return {
+            "enabled": False,
+            "fallback": True,
+            "fallback_reason": "автоотбор отключён в настройках",
+            "frames": [],
+        }
+
+    try:
+        return extract_frame_selection(
+            storage,
+            video,
+            duration,
+            stages,
+            options,
+            progress,
+        )
+
+    except PauseRequested:
+        raise
+
+    except Exception as error:  # noqa: BLE001
+        progress(
+            100,
+            "Автоотбор кадров недоступен: равномерная выборка",
+        )
+
+        return {
+            "enabled": False,
+            "fallback": True,
+            "error": str(error)[:500],
+            "fallback_reason": (
+                "автоотбор кадров завершился ошибкой: "
+                + str(error)[:200]
+            ),
+            "frames": [],
+        }
 
 
 def _build_observations(
@@ -641,6 +732,18 @@ def _run_text(
         empty["note"] = "OCR пропущен: подэтап завершился ошибкой."
 
         return empty
+
+
+def _selection_note(selection: dict) -> str:
+    if selection.get("fallback"):
+        reason = selection.get("fallback_reason") or "нет данных"
+        return f"Автоотбор кадров не сработал ({reason}); взята равномерная выборка."
+
+    return (
+        "Автоотбор: просканировано "
+        f"{selection.get('scanned_frames', 0)} → отобрано "
+        f"{selection.get('selected_frames', 0)} кадров."
+    )
 
 
 def _merge_note(base: str, extra: str | None) -> str:

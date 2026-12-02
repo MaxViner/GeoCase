@@ -1,3 +1,6 @@
+import { useState } from "react";
+
+
 const COUNTRY_FALLBACK = "Страна не определена";
 
 
@@ -29,6 +32,51 @@ function formatPercent(value) {
 }
 
 
+function candidateLink(candidate) {
+    if (candidate?.url) {
+        return candidate.url;
+    }
+
+    if (Number.isFinite(Number(candidate?.lat))
+        && Number.isFinite(Number(candidate?.lon))) {
+        return mapLink(candidate.lat, candidate.lon);
+    }
+
+    return null;
+}
+
+
+function queryLink(query) {
+    if (query?.links?.length) {
+        return query.links[0].url;
+    }
+
+    if (Number.isFinite(Number(query?.lat))
+        && Number.isFinite(Number(query?.lon))) {
+        return mapLink(query.lat, query.lon);
+    }
+
+    return null;
+}
+
+
+function parseCoordinates(text) {
+    const [lat, lon] = String(text || "")
+        .split(/[,\s]+/)
+        .map((value) => Number(String(value).replace(",", ".")));
+
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+        return null;
+    }
+
+    if (lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+        return null;
+    }
+
+    return { lat, lon };
+}
+
+
 function ProfileLine({ label, children }) {
     if (!children) {
         return null;
@@ -42,9 +90,52 @@ function ProfileLine({ label, children }) {
 }
 
 
-export default function LocationDossier({ job }) {
+export default function LocationDossier({ job, onReview }) {
     const stage = job?.stages?.location_evidence;
     const dossier = stage?.result?.dossier;
+    const [reviewing, setReviewing] = useState(null);
+
+    const submitReview = async (item, status) => {
+        if (!onReview) {
+            return;
+        }
+
+        const payload = { status };
+
+        if (status === "confirmed") {
+            const candidate = (item.candidates || [])[0];
+            let coordinates = null;
+
+            if (candidate && Number.isFinite(Number(candidate.lat))
+                && Number.isFinite(Number(candidate.lon))) {
+                coordinates = {
+                    lat: Number(candidate.lat),
+                    lon: Number(candidate.lon),
+                };
+            } else {
+                coordinates = parseCoordinates(window.prompt(
+                    "Подтверждённая точка. Введите широту и долготу "
+                    + "через запятую:",
+                    "",
+                ));
+            }
+
+            if (!coordinates) {
+                return;
+            }
+
+            payload.actual_lat = coordinates.lat;
+            payload.actual_lon = coordinates.lon;
+        }
+
+        setReviewing(item.id);
+
+        try {
+            await onReview(item.id, payload);
+        } finally {
+            setReviewing(null);
+        }
+    };
 
     if (!stage) {
         return null;
@@ -177,6 +268,116 @@ export default function LocationDossier({ job }) {
                                         <span>Проверка:</span>{" "}
                                         {item.next_check}
                                     </p>
+                                )}
+
+                                {item.manual && (
+                                    <p className="dossier-hypothesis-line">
+                                        <span>Улика:</span> ручная
+                                        правка (пониженный вес)
+                                    </p>
+                                )}
+
+                                {item.review?.status && (
+                                    <p className="dossier-hypothesis-line">
+                                        <span>Отзыв:</span>{" "}
+                                        {item.review.status === "confirmed"
+                                            ? "подтверждена"
+                                            : "опровергнута"}
+                                    </p>
+                                )}
+
+                                {Array.isArray(item.candidates)
+                                    && item.candidates.length > 0 && (
+                                    <div className="dossier-hypothesis-line">
+                                        <span>Точки-кандидаты:</span>
+                                        <ul className="dossier-candidates">
+                                            {item.candidates.map(
+                                                (candidate, candidateIndex) => {
+                                                    const href = candidateLink(candidate);
+                                                    const score = formatPercent(
+                                                        candidate.score,
+                                                    );
+
+                                                    return (
+                                                        <li key={`${candidate.lat}-${candidate.lon}-${candidateIndex}`}>
+                                                            {href ? (
+                                                                <a
+                                                                    href={href}
+                                                                    target="_blank"
+                                                                    rel="noreferrer"
+                                                                >
+                                                                    {Number(candidate.lat).toFixed(5)},{" "}
+                                                                    {Number(candidate.lon).toFixed(5)}
+                                                                </a>
+                                                            ) : (
+                                                                <span>
+                                                                    {candidate.lat},{" "}
+                                                                    {candidate.lon}
+                                                                </span>
+                                                            )}
+                                                            {candidate.label && (
+                                                                <span className="muted">
+                                                                    {" "}· {candidate.label}
+                                                                </span>
+                                                            )}
+                                                            {score && (
+                                                                <span className="muted">
+                                                                    {" "}· {score}
+                                                                </span>
+                                                            )}
+                                                        </li>
+                                                    );
+                                                },
+                                            )}
+                                        </ul>
+                                    </div>
+                                )}
+
+                                {Array.isArray(item.search_queries)
+                                    && item.search_queries.length > 0 && (
+                                    <div className="dossier-hypothesis-line">
+                                        <span>Поиск на карте:</span>
+                                        <ul className="dossier-candidates">
+                                            {item.search_queries.map(
+                                                (query, queryIndex) => {
+                                                    const href = queryLink(query);
+
+                                                    return (
+                                                        <li key={`${query.text}-${queryIndex}`}>
+                                                            {href ? (
+                                                                <a href={href} target="_blank" rel="noreferrer">
+                                                                    {query.text || "точка на карте"}
+                                                                </a>
+                                                            ) : (
+                                                                <span>{query.text}</span>
+                                                            )}
+                                                        </li>
+                                                    );
+                                                },
+                                            )}
+                                        </ul>
+                                    </div>
+                                )}
+
+                                {onReview && (
+                                    <div className="dossier-review">
+                                        <button
+                                            type="button"
+                                            className="button button-ghost"
+                                            disabled={reviewing === item.id}
+                                            onClick={() => submitReview(item, "confirmed")}
+                                        >
+                                            Подтвердить точку
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className="button button-ghost"
+                                            disabled={reviewing === item.id}
+                                            onClick={() => submitReview(item, "rejected")}
+                                        >
+                                            Опровергнуть
+                                        </button>
+                                    </div>
                                 )}
                             </article>
                         );

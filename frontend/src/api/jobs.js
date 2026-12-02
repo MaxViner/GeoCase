@@ -237,3 +237,23 @@ export function updateObservation(
         },
     );
 }
+
+
+
+export function reviewHypothesis(
+    jobId,
+    hypothesisId,
+    payload,
+) {
+    return request(
+        `/jobs/${jobId}/hypotheses/`
+        + `${encodeURIComponent(hypothesisId)}/review`,
+        {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+            },
+            body: JSON.stringify(payload),
+        },
+    );
+}

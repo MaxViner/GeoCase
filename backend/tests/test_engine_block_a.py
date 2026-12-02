@@ -8,7 +8,7 @@ import pytest
 
 from app.config import CONFLICT_NEGATIVE_FACTOR
 from app.services.evidence.clustering import GLOBAL_CLUSTER
-from app.services.reportingService.hypotheses import engine
+from app.core.engine import engine
 
 
 def _evidence(

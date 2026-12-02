@@ -40,6 +40,7 @@ const PRIORITY_LABELS = {
 };
 
 const OCR_PER_PAGE = 60;
+const SCENES_PER_PAGE = 10;
 
 
 function resultOf(job) {
@@ -526,6 +527,11 @@ function ScenesTab({ job, onSeek }) {
     const stage = job?.stages?.scenes;
     const result = stage?.result || {};
     const intervals = Array.isArray(result.intervals) ? result.intervals : [];
+    const [page, setPage] = useState(1);
+
+    useEffect(() => {
+        setPage(1);
+    }, [job?.id, intervals.length]);
 
     if (!intervals.length) {
         return (
@@ -537,6 +543,11 @@ function ScenesTab({ job, onSeek }) {
         );
     }
 
+    const pages = Math.max(1, Math.ceil(intervals.length / SCENES_PER_PAGE));
+    const current = Math.min(page, pages);
+    const offset = (current - 1) * SCENES_PER_PAGE;
+    const visible = intervals.slice(offset, offset + SCENES_PER_PAGE);
+
     return (
         <div className="insight-block">
             <p className="muted">
@@ -544,11 +555,14 @@ function ScenesTab({ job, onSeek }) {
                 Нажмите на время, чтобы перейти к началу сцены.
             </p>
 
-            <ol className="transcript-list">
-                {intervals.map(([start, end], index) => (
+            <ol
+                className="transcript-list"
+                start={offset + 1}
+            >
+                {visible.map(([start, end], index) => (
                     <li
                         className="transcript-row"
-                        key={`${start}-${index}`}
+                        key={`${start}-${offset + index}`}
                     >
                         <button
                             className="insight-time"
@@ -558,7 +572,7 @@ function ScenesTab({ job, onSeek }) {
                         </button>
 
                         <div className="transcript-text">
-                            Сцена {index + 1}
+                            Сцена {offset + index + 1}
                             {" · "}
                             {formatTime(start)} — {formatTime(end)}
                             <span className="muted">
@@ -568,6 +582,30 @@ function ScenesTab({ job, onSeek }) {
                     </li>
                 ))}
             </ol>
+
+            {pages > 1 && (
+                <div className="insight-pager">
+                    <button
+                        className="insight-page-button"
+                        disabled={current <= 1}
+                        onClick={() => setPage(current - 1)}
+                    >
+                        ←
+                    </button>
+
+                    <span className="muted">
+                        {current} / {pages}
+                    </span>
+
+                    <button
+                        className="insight-page-button"
+                        disabled={current >= pages}
+                        onClick={() => setPage(current + 1)}
+                    >
+                        →
+                    </button>
+                </div>
+            )}
         </div>
     );
 }

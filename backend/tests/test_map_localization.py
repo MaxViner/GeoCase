@@ -75,8 +75,8 @@ def _stages(**results) -> dict:
 # ─────────────────────── стадия в пайплайне ───────────────────────
 
 
-def test_stage_is_last_and_depends_only_on_prepare():
-    assert STAGES[-1] == "map_localization"
+def test_stage_is_before_map_area_and_depends_only_on_prepare():
+    assert STAGES[-2:] == ("map_localization", "map_area")
     assert REQUIRES["map_localization"] == ("prepare",)
     assert "location_evidence" in OPTIONAL["map_localization"]
 

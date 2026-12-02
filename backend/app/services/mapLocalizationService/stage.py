@@ -14,10 +14,17 @@ from __future__ import annotations
 import json
 import time
 
+from app.core.evidence.contract import build_context
 from app.services.mapLocalizationService.engine import localize
 from app.services.mapLocalizationService.geocode import geocode
-from app.services.mapLocalizationService.inputs import collect_inputs
+from app.services.mapLocalizationService.inputs import (
+    collect_inputs,
+    load_evidence,
+)
+from app.services.mapLocalizationService.manual import manual_evidence
 from app.services.mapLocalizationService.priors import build_priors
+from app.services.reportingService.conclusions.conclusions import render
+from app.core.engine.engine import run as run_engine
 from app.storage import StorageService
 from app.utils.observations import observation
 
@@ -61,6 +68,14 @@ def extract_map_localization(
 
     result = localize(values, geo, priors)
 
+    # Ручные правки полей — такие же улики для движка, только с
+    # пониженным весом. Пересчёт идёт по тем же правилам, что и в
+    # location_evidence, иначе карта и выводы расходятся.
+    engine = _engine_with_manual(stages, storage, payload, geo)
+
+    if engine:
+        values["hypotheses"] = engine["hypotheses"]
+
     timings_ms = int((time.perf_counter() - started) * 1000)
 
     tick(85, "Сохраняю карту поиска")
@@ -99,6 +114,8 @@ def extract_map_localization(
         "external_links": result["external_links"],
         "geojson": result["geojson"],
         "inputs": _inputs_echo(payload),
+        "engine": engine,
+        "manual_evidence": (engine or {}).get("manual_evidence") or [],
         "artifact": artifact_rel,
         "geojson_artifact": geojson_rel,
         "timings_ms": timings_ms,
@@ -152,6 +169,62 @@ def _relative(storage: StorageService, path) -> str:
     """Путь относительно папки задания в POSIX-виде."""
 
     return storage.relative(path).replace("\\", "/")
+
+
+def _engine_with_manual(
+    stages: dict,
+    storage: StorageService,
+    payload: dict,
+    geo: dict,
+) -> dict | None:
+    """Пересчитать гипотезы с ручными уликами; без правок — None."""
+
+    manual = manual_evidence(
+        payload.get("values") or {},
+        payload.get("sources") or {},
+        geo,
+    )
+
+    if not manual:
+        return None
+
+    evidence = load_evidence(stages, storage)
+    dossier = _dossier(stages)
+    profile = dossier.get("profile") or {}
+    duration = float(
+        (stages.get("prepare") or {}).get("result", {}).get("duration")
+        or 0.0
+    )
+    context = build_context(profile, duration)
+    context["countries"] = dossier.get("country_candidates") or []
+    result = run_engine(evidence + manual, context)
+
+    from app.core.engine import resolver
+
+    resolver.enrich_result(
+        result,
+        context,
+        use_network=bool((payload.get("values") or {}).get("use_network")),
+    )
+
+    return {
+        "hypotheses": result.get("hypotheses") or [],
+        "summary": render(result),
+        "confidence_label": result.get("confidence_label"),
+        "date_window": result.get("date_window"),
+        "band": result.get("band"),
+        "narrowing_note": result.get("narrowing_note"),
+        "conflicts": result.get("conflicts") or [],
+        "no_data_rationale": result.get("no_data_rationale"),
+        "manual_evidence": manual,
+    }
+
+
+def _dossier(stages: dict) -> dict:
+    result = (stages.get("location_evidence") or {}).get("result") or {}
+    dossier = result.get("dossier")
+
+    return dossier if isinstance(dossier, dict) else {}
 
 
 def _final_result(result: dict, artifact_path: str) -> dict:

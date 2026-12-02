@@ -13,7 +13,6 @@ export const STAGE_ORDER = [
     "speech",
     "audio_structure",
     "structure",
-    "frame_selection",
     "visual_analysis",
     "place_profile",
     "location_evidence",
@@ -21,6 +20,7 @@ export const STAGE_ORDER = [
     "video_structure",
     "location_prompt",
     "map_localization",
+    "map_area",
 ];
 
 
@@ -32,7 +32,6 @@ export const STAGE_LABELS = {
     speech: "Распознавание речи",
     audio_structure: "Звуковые события и акустика",
     structure: "Повторы надписей",
-    frame_selection: "Автоотбор кадров",
     visual_analysis: "Визуальный анализ",
     place_profile: "Профиль места",
     location_evidence: "Географические улики",
@@ -40,6 +39,7 @@ export const STAGE_LABELS = {
     video_structure: "Структура видео",
     location_prompt: "AI-промпт для поиска места",
     map_localization: "Привязка к карте и область поиска",
+    map_area: "Итоговая карта области поиска",
 };
 
 

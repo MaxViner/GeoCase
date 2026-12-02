@@ -21,8 +21,8 @@ from typing import Callable
 from app.services.aiService.stage import extract_location_prompt
 from app.services.audioService.audio_structure import extract_audio_structure
 from app.services.audioService.speech import extract_speech
-from app.services.frameSelectionService import extract_frame_selection
 from app.services.geoInspectService.location import extract_location_evidence
+from app.core.map_area.stage import extract_map_area
 from app.services.mapLocalizationService.stage import (
     extract_map_localization,
 )
@@ -43,7 +43,6 @@ STAGES = (
     "speech",
     "audio_structure",
     "structure",
-    "frame_selection",
     "visual_analysis",
     "place_profile",
     "location_evidence",
@@ -51,6 +50,7 @@ STAGES = (
     "video_structure",
     "location_prompt",
     "map_localization",
+    "map_area",
 )
 
 # Карта зависимостей рядом с порядком стадий. REQUIRES — без чего
@@ -63,7 +63,6 @@ REQUIRES: dict[str, tuple[str, ...]] = {
     "speech": ("prepare",),
     "audio_structure": ("prepare",),
     "structure": ("visual_analysis",),
-    "frame_selection": ("prepare",),
     "visual_analysis": ("prepare",),
     "place_profile": ("prepare",),
     "location_evidence": ("prepare",),
@@ -72,9 +71,11 @@ REQUIRES: dict[str, tuple[str, ...]] = {
     # Сводный промпт для внешней LLM — только по завершённым этапам,
     # поэтому зависит от location_evidence, но не от summary.
     "location_prompt": ("prepare", "location_evidence"),
-    # Карта — завершающая стадия: ей нужны только уже собранные улики,
+    # Карта — предпоследняя стадия: ей нужны только уже собранные улики,
     # а какие именно этапы в них участвовали — дело добровольное.
     "map_localization": ("prepare",),
+    # Финальный презентационный слой строится поверх готовой карты.
+    "map_area": ("map_localization",),
 }
 
 OPTIONAL: dict[str, tuple[str, ...]] = {
@@ -84,7 +85,7 @@ OPTIONAL: dict[str, tuple[str, ...]] = {
     "speech": (),
     "audio_structure": (),
     "structure": (),
-    "visual_analysis": ("scenes", "frame_selection"),
+    "visual_analysis": ("scenes",),
     "place_profile": ("scenes", "visual_analysis"),
     "location_evidence": (
         "metadata",
@@ -112,7 +113,7 @@ OPTIONAL: dict[str, tuple[str, ...]] = {
         "location_evidence",
         "summary",
     ),
-    "frame_selection": ("scenes",),
+    "map_area": ("location_evidence",),
 }
 
 
@@ -187,20 +188,12 @@ def run_stage(
             video,
             prepared,
             progress,
+            options,
         ),
 
         "structure": lambda: extract_structure(
             storage,
             stages,
-            progress,
-        ),
-
-        "frame_selection": lambda: extract_frame_selection(
-            storage,
-            video,
-            prepared["duration"],
-            stages,
-            options,
             progress,
         ),
 
@@ -253,6 +246,14 @@ def run_stage(
             options,
             progress,
             overrides=stage_overrides,
+        ),
+
+        # Финальный слой карты: только презентация готового результата.
+        "map_area": lambda: extract_map_area(
+            storage,
+            stages,
+            options,
+            progress,
         ),
     }
 

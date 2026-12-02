@@ -206,10 +206,11 @@ def band_for(latitude: float | None) -> tuple[int, int] | None:
 
 
 GRASS_GRADES: dict[str, str] = {
-    "none": "нет травы (снег или земля)",
-    "low": "низкая",
-    "medium": "средняя",
-    "high": "высокая",
+    "snow": "нет травы (снежный покров)",
+    "bare": "нет травы (видна земля)",
+    "low": "трава низкая",
+    "medium": "трава средняя",
+    "high": "трава высокая",
 }
 
 
@@ -227,9 +228,11 @@ def grass_grade_from_metrics(metrics: dict) -> dict:
     smooth = float(metrics.get("smooth_lower") or 0.0)
 
     if snow >= 15:
-        grade = "none"
+        grade = "snow"
     elif vegetation < 3:
-        grade = "none"
+        # Снега нет, но трава не видна: это открытая земля, а не
+        # снежный покров. Состояния означают разные сезоны.
+        grade = "bare"
     elif texture < 7 or smooth > 45:
         grade = "low"
     elif texture < 15:

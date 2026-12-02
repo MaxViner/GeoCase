@@ -9,8 +9,10 @@ from concurrent.futures import ThreadPoolExecutor
 from threading import RLock
 from uuid import uuid4
 
-import psutil
-
+from app.config import EARLY_EXIT_KEEP_STAGES
+from app.core.early_exit import decide as funnel_decision
+from app.core.early_exit import mark_closed as mark_funnel_closed
+from app.core.early_exit import skip_note as funnel_skip_note
 from app.core.jobs import (
     DATA,
     LAST_PROGRESS_UPDATE,
@@ -29,6 +31,7 @@ from app.core.pipeline import (
     run_stage,
     unavailable_optional,
 )
+from app.services.syncService import update_job_slice
 from app.utils.errors import (
     JobConflict,
     JobNotFound,
@@ -48,17 +51,22 @@ POOL = ThreadPoolExecutor(
 PAUSED_JOBS: set[str] = set()
 
 
+# Сколько прошлых прогонов этапа хранить в job.json. История нужна
+# для диагностики, но не должна разрастаться на каждый повтор.
+HISTORY_LIMIT = 2
+
+
 def is_paused(job_id: str) -> bool:
     return job_id in PAUSED_JOBS
 
-def log_memory(stage: str):
-    process = psutil.Process()
-    print(
-        f"[MEMORY] {stage}: "
-        f"rss={process.memory_info().rss / 1024 / 1024:.1f} MB, "
-        f"threads={process.num_threads()}"
-    )
-    
+
+def _ordered(selected: list[str]) -> list[str]:
+    """Нормализовать выбор пользователя по порядку STAGES."""
+
+    wanted = set(selected or ())
+    return [stage for stage in STAGES if stage in wanted]
+
+
 def execute(job_id: str, selected: list[str]) -> None:
     try:
         if is_paused(job_id):
@@ -67,16 +75,34 @@ def execute(job_id: str, selected: list[str]) -> None:
 
         mutate_job(job_id, lambda job: job.update(status="running"))
 
-        for stage in selected:
+        closure = None
+
+        for stage in _ordered(selected):
             if is_paused(job_id):
                 _mark_paused(job_id)
                 return
+
+            # ТЗ 1.2.4: остановленные стадии честно помечаются
+            # «skipped» с причиной, а не остаются молча пустыми.
+            if (
+                closure is not None
+                and stage not in EARLY_EXIT_KEEP_STAGES
+            ):
+                _mark_stage(job_id, stage, {
+                    "status": "skipped",
+                    "note": funnel_skip_note(closure),
+                    "error": None,
+                })
+                continue
 
             _run_selected_stage(job_id, stage)
 
             if is_paused(job_id):
                 _mark_paused(job_id)
                 return
+
+            if closure is None:
+                closure = _maybe_close_funnel(job_id, stage)
 
         _finish_job(job_id)
 
@@ -94,6 +120,36 @@ def execute(job_id: str, selected: list[str]) -> None:
             )
         except Exception:
             pass
+
+
+def _maybe_close_funnel(job_id: str, stage: str) -> dict | None:
+    """ТЗ 1.2.2: закрыть воронку после стадии, если все условия выполнены."""
+
+    try:
+        job = load_job(job_id)
+        state = (job.get("stages") or {}).get(stage) or {}
+
+        if state.get("status") != "completed":
+            return None
+
+        if job.get("funnel_closed"):
+            return job.get("funnel_closed")
+
+        decision = funnel_decision(job)
+
+        if not decision.get("closed"):
+            return None
+
+        def _mark(current: dict) -> None:
+            mark_funnel_closed(current, decision, stage)
+
+        mutate_job(job_id, _mark)
+
+        return {**decision, "stage": stage}
+
+    except Exception:
+        # Диагностика воронки не должна ронять обработку.
+        return None
 
 
 def _run_selected_stage(job_id: str, stage: str) -> None:
@@ -213,6 +269,7 @@ def _begin_stage(job_id: str, stage: str, run_id: str) -> None:
                 "result": state["result"],
                 "observations": state["observations"],
             })
+            del state["history"][:-HISTORY_LIMIT]
 
         state.update(
             status="running",
@@ -252,6 +309,14 @@ def _complete_stage(
 
         job.setdefault("stage_progress", {})
         job["stage_progress"][stage] = 100.0
+
+        # Единый срез движка и полей карты после каждого чекпоинта.
+        try:
+            update_job_slice(job, stage)
+        except Exception:
+            # Срез — диагностика и синхронизация, а не условие успеха
+            # стадии: сбой сбора не должен помечать этап failed.
+            pass
 
     mutate_job(job_id, complete)
 
@@ -396,6 +461,8 @@ def _remaining_stages(job: dict) -> list[str]:
 
 
 def schedule(job_id: str, selected: list[str]) -> None:
+    selected = _ordered(selected)
+
     with LOCK:
         job = load_job(job_id)
 
@@ -448,9 +515,50 @@ def retry_stage(job_id: str, stage: str) -> dict:
     ):
         raise JobConflict("Сначала повторите подготовку видео.")
 
-    schedule(job_id, _stages_for_retry(stage))
+    stages = _stages_for_retry(stage)
+
+    if "map_localization" in stages and "map_area" not in stages:
+        stages.append("map_area")
+
+    schedule(job_id, stages)
 
     return {"status": "queued"}
+
+
+def request_full_run(job_id: str) -> dict:
+    """ТЗ 1.2.5: «проверить подозреваемого» — догнать пропущенные стадии.
+
+    Ранний выход отключается для задания, недостающие этапы ставятся
+    в очередь. Уже завершённые этапы не пересчитываются.
+    """
+
+    job = load_job(job_id)
+
+    if job.get("status") in ("queued", "running"):
+        raise JobConflict("Задание уже выполняется.")
+
+    states = job.get("stages") or {}
+    remaining = [
+        stage for stage in STAGES
+        if (states.get(stage) or {}).get("status") != "completed"
+    ]
+
+    def _enable(current: dict) -> None:
+        options = current.setdefault("options", {})
+        options["funnel_early_exit"] = False
+        current["funnel_closed"] = None
+        current["funnel_closed_stage"] = None
+        current["report_shortened"] = False
+
+    mutate_job(job_id, _enable)
+
+    if not remaining:
+        _finish_job(job_id)
+        return {"status": "completed", "stages": []}
+
+    schedule(job_id, remaining)
+
+    return {"status": "queued", "stages": remaining}
 
 
 def _stages_for_retry(stage: str) -> list[str]:

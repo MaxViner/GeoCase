@@ -1,6 +1,17 @@
 # Docker-инструкция для teamwork_tver
 Сохранено: 28.11.2026 · от Алисы AI
 
+> **Статус: реализовано.** В репозитории есть `backend/Dockerfile`,
+> `frontend/Dockerfile`, `frontend/nginx.conf`, `docker-compose.yml`,
+> `.dockerignore` (корень + `backend/` + `frontend/`), `.env.example`.
+> Базовый образ ставит только `backend/requirements.txt`; тяжёлые
+> `torch`/`transformers`/`sahi` вынесены в `backend/requirements-heavy.txt`
+> и включаются сборкой с `INSTALL_HEAVY=1`. Загруженные видео и артефакты
+> живут в `backend/data` → в compose это `./data:/app/data`; отдельный
+> `./videos` не нужен. Проверка без Docker: backend-тесты и `npm run build`
+> зелёные; сам `docker build` в этом окружении не запускался (Docker не
+> установлен).
+
 ## ЧТО СДЕЛАТЬ ПЕРЕД ПЕРВОЙ СБОРКОЙ (в порядке)
 
 1. Проверить, нужны ли тяжёлые пакеты.

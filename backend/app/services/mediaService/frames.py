@@ -39,18 +39,13 @@ def analysis_frame_count(options: dict) -> int:
     return max(1, min(MAX_ANALYSIS_FRAMES, value))
 
 
-def selection_frames(
-    stages: dict,
+def frames_from_selection(
+    result: dict | None,
     storage: StorageService,
 ) -> list[dict]:
-    """Кадры, отобранные стадией frame_selection (если она прошла)."""
+    """Кадры из результата подэтапа автоотбора."""
 
-    stage = (stages or {}).get("frame_selection") or {}
-
-    if stage.get("status") != "completed":
-        return []
-
-    result = stage.get("result") or {}
+    result = result if isinstance(result, dict) else {}
 
     if result.get("enabled") is False:
         return []
@@ -58,6 +53,9 @@ def selection_frames(
     frames = []
 
     for item in result.get("frames") or []:
+        if not isinstance(item, dict):
+            continue
+
         artifact = item.get("artifact")
 
         if not artifact:
@@ -77,6 +75,38 @@ def selection_frames(
         })
 
     return frames
+
+
+def selection_frames(
+    stages: dict,
+    storage: StorageService,
+) -> list[dict]:
+    """Отобранные кадры из завершённого visual_analysis.
+
+    Автоотбор — первый подэтап visual_analysis, поэтому потребители
+    (place_profile) берут его результат из той же стадии, не декодируя
+    видео повторно. Старое имя ``frame_selection`` поддерживается для
+    заданий, созданных до слияния стадий.
+    """
+
+    visual = (stages or {}).get("visual_analysis") or {}
+
+    if visual.get("status") == "completed":
+        result = visual.get("result") or {}
+        frames = frames_from_selection(
+            result.get("frame_selection"),
+            storage,
+        )
+
+        if frames:
+            return frames
+
+    legacy = (stages or {}).get("frame_selection") or {}
+
+    if legacy.get("status") != "completed":
+        return []
+
+    return frames_from_selection(legacy.get("result"), storage)
 
 
 def select_timestamps(

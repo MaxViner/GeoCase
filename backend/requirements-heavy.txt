@@ -1,0 +1,13 @@
+# Тяжёлые зависимости визуального анализа (Grounding DINO, SAM2,
+# SegFormer, SAHI). В базовый Docker-образ не входят: они добавляют
+# 2-3 ГБ и нужны только для детекции/сегментации.
+#
+# Установка полного набора:
+#   pip install -r requirements-heavy.txt
+# Docker с тяжёлыми моделями:
+#   INSTALL_HEAVY=1 docker compose build
+-r requirements.txt
+torch
+torchvision
+transformers
+sahi

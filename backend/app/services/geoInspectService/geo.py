@@ -726,6 +726,8 @@ def summarize(
     evidence: list[dict],
     profile: dict,
     duration: float = 0.0,
+    *,
+    resolve_network: bool = False,
 ) -> dict:
     counts = Counter(item["kind"] for item in evidence)
 
@@ -772,8 +774,16 @@ def summarize(
         if item["kind"] not in ("address", "place_mention"):
             continue
 
+        details = item.get("details") or {}
+
+        # Непроверенный топоним нельзя выдавать за место-кандидата:
+        # он живёт отдельным списком «не проверено» и не занимает
+        # верхнюю строку.
+        if details.get("validation") == "unverified":
+            continue
+
         place = str(
-            item.get("details", {}).get("place")
+            details.get("place")
             or item.get("text")
             or ""
         ).strip()
@@ -787,6 +797,7 @@ def summarize(
                 "count": 0,
                 "confidence": 0.0,
                 "kinds": set(),
+                "validation": details.get("validation"),
             },
         )
 
@@ -807,6 +818,7 @@ def summarize(
                     2,
                 ),
                 "kinds": sorted(value["kinds"]),
+                "validation": value.get("validation"),
             }
             for text, value in places.items()
         ),
@@ -830,17 +842,32 @@ def summarize(
     aggregation = weak_aggregation.aggregate(evidence, duration)
 
     # Тир 0: контракт улик → гипотезы → «Выводы».
-    from app.services.evidence.contract import (
+    from app.core.evidence.contract import (
         build_context,
         ensure_contract,
     )
-    from app.services.reportingService.hypotheses import engine as hypothesis_engine
+    from app.core.engine import engine as hypothesis_engine
     from app.services.reportingService.conclusions import conclusions
 
     enriched = ensure_contract(evidence, duration, profile)
     context = build_context(profile, duration)
+    context["countries"] = country_candidates
     hypotheses_result = hypothesis_engine.run(enriched, context)
+
+    from app.core.engine import resolver
+
+    resolver.enrich_result(
+        hypotheses_result,
+        context,
+        use_network=resolve_network,
+    )
     hypotheses = hypotheses_result.get("hypotheses") or []
+
+    rejected_places = _rejected_places(evidence)
+    unverified_places = _unverified_places(evidence)
+
+    hypotheses_result["rejected_places"] = rejected_places
+    hypotheses_result["unverified_places"] = unverified_places
     summary = conclusions.render(hypotheses_result)
 
     return {
@@ -860,8 +887,73 @@ def summarize(
         "no_data_rationale": hypotheses_result.get(
             "no_data_rationale"
         ),
+        "rejected_places": rejected_places,
+        "unverified_places": unverified_places,
+        "date_window": hypotheses_result.get("date_window"),
+        "band": hypotheses_result.get("band"),
+        "narrowing_note": hypotheses_result.get("narrowing_note"),
+        "conflicts": hypotheses_result.get("conflicts") or [],
         "summary": summary,
     }
+
+
+def _rejected_places(evidence: list[dict]) -> list[dict]:
+    """Фантомные топонимы, не прошедшие валидацию."""
+
+    result = []
+
+    for item in evidence:
+        details = item.get("details") or {}
+
+        if not (
+            details.get("rejected")
+            or details.get("validation") == "unknown"
+            or details.get("validation") == "rejected"
+        ):
+            continue
+
+        text = str(
+            details.get("place")
+            or details.get("rejected_text")
+            or item.get("text")
+            or ""
+        ).strip()
+
+        if text:
+            result.append({
+                "text": text,
+                "reason": (
+                    details.get("validation_note")
+                    or "не резолвится на карте"
+                ),
+            })
+
+    return result[:8]
+
+
+def _unverified_places(evidence: list[dict]) -> list[dict]:
+    """Места, которые не удалось проверить: не топ-1, но не молчим."""
+
+    result = []
+
+    for item in evidence:
+        details = item.get("details") or {}
+
+        if details.get("validation") != "unverified":
+            continue
+
+        text = str(
+            details.get("place") or item.get("text") or ""
+        ).strip()
+
+        if text:
+            result.append({
+                "text": text,
+                "reason": details.get("validation_note")
+                or "Nominatim недоступен, место не проверено",
+            })
+
+    return result[:8]
 
 
 def _normalize_countries(countries: dict) -> list[dict]:

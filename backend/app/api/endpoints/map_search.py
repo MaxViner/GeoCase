@@ -18,10 +18,15 @@ from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from app.core import executor
 from app.services.mapLocalizationService import recount
 from app.services.mapLocalizationService.recount import MapSearchBusy
+from app.services.mapLocalizationService.review import (
+    ReviewRejected,
+    review_hypothesis,
+)
 from app.storage import StorageService
-from app.utils.errors import JobNotFound
+from app.utils.errors import JobConflict, JobNotFound
 
 
 router = APIRouter(prefix="/api/jobs", tags=["map-search"])
@@ -65,6 +70,14 @@ class MapSearchRequest(BaseModel):
     center: CenterInput | None = None
     max_radius_km: float | None = Field(default=None, gt=0, le=5000)
     use_network: bool | None = None
+
+
+class HypothesisReviewRequest(BaseModel):
+    """Отзыв о гипотезе: подтверждение или опровержение (ТЗ 2.2.3)."""
+
+    status: str = Field(pattern="^(confirmed|rejected)$")
+    actual_lat: float | None = Field(default=None, ge=-90, le=90)
+    actual_lon: float | None = Field(default=None, ge=-180, le=180)
 
 
 def _overrides(payload: MapSearchRequest) -> dict:
@@ -148,6 +161,53 @@ def post_map_search(
 
     except JobNotFound:
         raise
+
+    except (ValueError, OSError) as error:
+        raise HTTPException(400, str(error)) from None
+
+
+@router.post("/{job_id}/hypotheses/{hyp_id}/review")
+def post_hypothesis_review(
+    job_id: str,
+    hyp_id: str,
+    payload: HypothesisReviewRequest,
+) -> dict:
+    """Подтвердить/опровергнуть гипотезу и пересчитать ранжирование."""
+
+    try:
+        return review_hypothesis(
+            job_id,
+            hyp_id,
+            payload.status,
+            payload.actual_lat,
+            payload.actual_lon,
+        )
+
+    except ReviewRejected as error:
+        raise HTTPException(400, str(error)) from None
+
+    except MapSearchBusy as error:
+        raise HTTPException(409, str(error)) from None
+
+    except JobNotFound:
+        raise
+
+    except (ValueError, OSError) as error:
+        raise HTTPException(400, str(error)) from None
+
+
+@router.post("/{job_id}/full-run")
+def post_full_run(job_id: str) -> dict:
+    """Режим «проверить подозреваемого»: догнать пропущенные стадии."""
+
+    try:
+        return executor.request_full_run(job_id)
+
+    except JobNotFound:
+        raise
+
+    except JobConflict as error:
+        raise HTTPException(409, str(error)) from None
 
     except (ValueError, OSError) as error:
         raise HTTPException(400, str(error)) from None

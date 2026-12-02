@@ -7,6 +7,7 @@ export default function InspectionShell({
     video,
     onError,
     onRetry,
+    onReview,
 }) {
     return (
         <div className="inspection-shell">
@@ -27,6 +28,7 @@ export default function InspectionShell({
                     onSeek={video.seek}
                     onError={onError}
                     onRetry={onRetry}
+                    onReview={onReview}
                 />
             </div>
         </div>

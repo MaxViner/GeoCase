@@ -11,7 +11,6 @@ TARGET_STAGES = (
     "speech",
     "audio_structure",
     "structure",
-    "frame_selection",
     "visual_analysis",
     "place_profile",
     "location_evidence",
@@ -19,6 +18,7 @@ TARGET_STAGES = (
     "video_structure",
     "location_prompt",
     "map_localization",
+    "map_area",
 )
 
 
@@ -29,14 +29,14 @@ TARGET_WEIGHTS = {
     "speech": 9.0,
     "audio_structure": 3.0,
     "structure": 3.0,
-    "frame_selection": 2.0,
-    "visual_analysis": 27.0,
+    "visual_analysis": 29.0,
     "place_profile": 17.0,
     "location_evidence": 8.0,
     "summary": 4.0,
     "video_structure": 3.0,
     "location_prompt": 9.0,
-    "map_localization": 4.0,
+    "map_localization": 3.0,
+    "map_area": 1.0,
 }
 
 

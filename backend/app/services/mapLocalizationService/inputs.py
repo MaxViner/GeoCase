@@ -170,7 +170,7 @@ def collect_inputs(
     values["region_query"] = _region_query(dossier, evidence)
     origins["region_query"] = ["speech", "visual_analysis", "location_evidence"]
 
-    values["road_posts"] = _road_posts(visual, dossier)
+    values["road_posts"] = _road_posts(visual, dossier, evidence)
     origins["road_posts"] = ["visual_analysis", "location_evidence"]
 
     bands = _latitude_bands(evidence, visual, audio, dossier)
@@ -490,10 +490,68 @@ def _region_query(dossier: dict, evidence: list[dict]) -> dict | None:
     return best
 
 
-def _road_posts(visual: dict, dossier: dict) -> list[dict]:
-    """Км-столбы из OCR и дорожные кандидаты досье."""
+def _road_posts(
+    visual: dict,
+    dossier: dict,
+    evidence: list[dict] | None = None,
+) -> list[dict]:
+    """Км-столбы из OCR, дорожных улик и кандидатов досье."""
 
     posts: dict[tuple, dict] = {}
+
+    # Живые улики km_post/km_post_match — первичный источник. Поле
+    # не должно пустовать, если улика уже есть в досье.
+    for item in evidence or []:
+        type_name = item.get("type") or item.get("kind")
+
+        if type_name not in ("km_post", "km_post_match"):
+            continue
+
+        details = item.get("details") or {}
+        implies = item.get("implies") or {}
+        road_ref = (
+            implies.get("road_ref")
+            or details.get("road_ref")
+        )
+        km = number(
+            implies.get("km")
+            if implies.get("km") is not None
+            else details.get("km"),
+            None,
+        )
+
+        if not road_ref and km is None:
+            continue
+
+        key = (str(road_ref or "").casefold(), km)
+        posts[key] = {
+            "road_ref": road_ref,
+            "km": km,
+            "raw": str(
+                details.get("raw_text")
+                or item.get("observed")
+                or item.get("text")
+                or ""
+            )[:120],
+            "confidence": number(
+                item.get("weight") or item.get("confidence"),
+                0.6,
+            ),
+            "timestamp": number(item.get("start")),
+            "artifact": item.get("artifact"),
+            "matched": type_name == "km_post_match",
+            "lat": number(
+                details.get("latitude")
+                or (details.get("osm_match") or {}).get("latitude"),
+                None,
+            ),
+            "lon": number(
+                details.get("longitude")
+                or (details.get("osm_match") or {}).get("longitude"),
+                None,
+            ),
+            "origin": "evidence",
+        }
 
     for item in visual.get("km_post_clues") or []:
         details = item.get("details") or {}
@@ -651,35 +709,61 @@ def _date_window(
     evidence: list[dict],
     visual: dict,
 ) -> list[str] | None:
-    windows = []
+    """Окно съёмки = сцена ∩ [−∞, дата файла].
 
-    created_at = metadata.get("created_at")
+    Не объединение несопоставимых источников: дата файла — только
+    верхняя граница, сезон дают фенология и растительность. При
+    конфликте сцена сильнее файла.
+    """
 
-    if created_at:
-        windows.append([str(created_at)[:10], str(created_at)[:10]])
+    scene = []
+    created_at = str(metadata.get("created_at") or "")[:10] or None
 
     for item in evidence:
-        implies = item.get("implies") or {}
-        window = implies.get("time")
+        if item.get("type") not in ("phenology", "vegetation"):
+            continue
 
-        if isinstance(window, (list, tuple)) and len(window) >= 2:
-            if window[0] and window[1]:
-                windows.append([str(window[0])[:10], str(window[1])[:10]])
+        window = (item.get("implies") or {}).get("time")
+
+        if not (isinstance(window, (list, tuple)) and len(window) >= 2):
+            continue
+
+        if window[0] and window[1]:
+            scene.append({
+                "window": [str(window[0])[:10], str(window[1])[:10]],
+                "weight": number(item.get("weight"), 0.0),
+            })
 
     phenology = (visual.get("phenology") or {}).get("clue") or {}
     window = (phenology.get("details") or {}).get("date_window")
 
     if isinstance(window, (list, tuple)) and len(window) >= 2:
         if window[0] and window[1]:
-            windows.append([str(window[0])[:10], str(window[1])[:10]])
+            scene.append({
+                "window": [str(window[0])[:10], str(window[1])[:10]],
+                "weight": number(
+                    (phenology.get("details") or {}).get("confidence"),
+                    0.4,
+                ),
+            })
 
-    if not windows:
-        return None
+    if scene:
+        scene.sort(key=lambda item: -item["weight"])
+        start, end = scene[0]["window"]
 
-    return [
-        min(item[0] for item in windows),
-        max(item[1] for item in windows),
-    ]
+        if created_at and created_at < start:
+            # Файл «раньше сцены» — дата файла недостоверна.
+            return [start, end]
+
+        if created_at and start <= created_at < end:
+            return [start, created_at]
+
+        return [start, end]
+
+    if created_at:
+        return [created_at, created_at]
+
+    return None
 
 
 def _country(dossier: dict) -> dict | None:
@@ -1052,6 +1136,45 @@ def _has_value(value) -> bool:
     return True
 
 
+def _display_value(field_id: str, value):
+    """Человекочитаемое значение для формы без `[object Object]`."""
+
+    if field_id == "region_query" and isinstance(value, dict):
+        return str(value.get("text") or value.get("name") or "")
+
+    if field_id == "country" and isinstance(value, dict):
+        return str(value.get("name") or value.get("code") or "")
+
+    if field_id == "date_window" and isinstance(value, (list, tuple)):
+        return "…".join(str(item) for item in value[:2])
+
+    if field_id == "latitude_band" and isinstance(value, (list, tuple)):
+        return "–".join(str(item) for item in value[:2])
+
+    if field_id == "road_posts" and isinstance(value, (list, tuple)):
+        return "; ".join(
+            str(item.get("raw") or "")
+            or ", ".join(
+                part for part in (
+                    str(item.get("road_ref") or ""),
+                    (
+                        f"{item['km']:g} км"
+                        if item.get("km") is not None
+                        else ""
+                    ),
+                )
+                if part
+            )
+            for item in value
+            if isinstance(item, dict)
+        )
+
+    if isinstance(value, (dict, list, tuple)):
+        return ""
+
+    return "" if value is None else str(value)
+
+
 def _field_payload(
     values: dict,
     sources: dict,
@@ -1073,6 +1196,7 @@ def _field_payload(
             "origin_stages": origins.get(field_id) or [],
             "filled": _has_value(value),
             "value": value,
+            "display": _display_value(field_id, value),
             "count": (
                 len(value)
                 if isinstance(value, (list, tuple))
