@@ -46,11 +46,6 @@ const STAGE_GROUPS = [
     stages: ["summary"],
   },
   {
-    key: "video_structure",
-    label: "Структура видео",
-    stages: ["video_structure"],
-  },
-  {
     key: "location_prompt",
     label: "AI-промпт для поиска места",
     stages: ["location_prompt"],
@@ -58,7 +53,7 @@ const STAGE_GROUPS = [
 ];
 
 // Служебные этапы, которые не показываем в интерфейсе.
-const HIDDEN_STAGES = new Set(["structure"]);
+const HIDDEN_STAGES = new Set(["structure", "video_structure"]);
 
 const SINGLE_STAGE_LABELS = {
   prepare: "Подготовка видео",
@@ -66,7 +61,6 @@ const SINGLE_STAGE_LABELS = {
   place_profile: "Профиль места",
   location_evidence: "Локационное досье",
   summary: "Конспект",
-  video_structure: "Структура видео",
   location_prompt: "AI-промпт для поиска места",
 };
 

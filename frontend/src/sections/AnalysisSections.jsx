@@ -10,7 +10,6 @@ import MapSearchPanel from "../components/mapSearchPanel/MapSearchPanel.jsx";
 import VisualAnalysisPanel from "../components/panels/visualAnalysisPanel/VisualAnalysisPanel.jsx";
 import AudioAnalysisPanel from "../components/panels/audioAnalysisPanel/AudioAnalysisPanel.jsx";
 import SummaryPanel from "../components/panels/summaryPanel/SummaryPanel.jsx";
-import StructurePanel from "../components/panels/structurePanel/StructurePanel.jsx";
 
 
 export default function AnalysisSections({
@@ -43,10 +42,6 @@ export default function AnalysisSections({
 
             <Section id="section-summary">
                 <SummaryPanel job={job} onSeek={onSeek} />
-            </Section>
-
-            <Section id="section-structure">
-                <StructurePanel job={job} onSeek={onSeek} />
             </Section>
 
             <Section id="section-map-query">

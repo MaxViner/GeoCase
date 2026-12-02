@@ -8,6 +8,78 @@ confidence, contradict и missing, а текст отвечает на вопр�
 from __future__ import annotations
 
 
+def _anchor_audit_lines(audit: dict) -> list[str]:
+    """Вердикт, точность и методика поиска из аудита якорей."""
+
+    lines = []
+
+    verdict = audit.get("verdict")
+
+    if verdict:
+        lines.append(verdict)
+
+    precision = audit.get("precision")
+
+    if precision:
+        label = audit.get("precision_label") or ""
+        note = audit.get("precision_note") or ""
+        detail = f"{label}." if label else ""
+
+        if note:
+            detail += f" {note}."
+
+        lines.append(f"Достижимая точность: {precision} — {detail}")
+
+    for item in audit.get("next_best_input") or []:
+        ask = item.get("ask")
+        why = item.get("why")
+        strength = item.get("strength", "")
+        prefix = "Решающий:" if strength == "decisive" else "Что усилит вывод:"
+        lines.append(f"{prefix} {ask}" + (f" — {why}" if why else ""))
+
+    return lines
+
+
+def _archetype_methodology(archetype: dict) -> list[str]:
+    """Признаки, источники и проверка для архетипа."""
+
+    lines = []
+    signs = archetype.get("signs")
+
+    if isinstance(signs, list) and signs:
+        lines.append(f"   Признаки: {'; '.join(str(s) for s in signs)}")
+
+    sources = archetype.get("sources")
+
+    if sources:
+        lines.append(f"   Источники: {sources}")
+
+    check = archetype.get("check")
+
+    if check:
+        lines.append(f"   Проверка: {check}")
+
+    return lines
+
+
+def _region_priorities(note: dict) -> list[str]:
+    """Приоритет районов проверки."""
+
+    if not note or not note.get("applies"):
+        return []
+
+    lines = ["Приоритет районов проверки:"]
+
+    for tier in ("A", "B", "C"):
+        items = note.get("regions", {}).get(tier)
+
+        if items:
+            names = ", ".join(item.get("name", "") for item in items)
+            lines.append(f"   {tier}: {names}")
+
+    return lines
+
+
 def _percent(value) -> str:
     try:
         number = float(value)
@@ -45,14 +117,13 @@ def render_hypothesis(hypothesis: dict, index: int) -> str:
     support = hypothesis.get("support") or []
     contradict = hypothesis.get("contradict") or []
     conflicts = hypothesis.get("conflicts") or []
-    missing = hypothesis.get("missing") or []
     next_check = hypothesis.get("next_check") or "сверить с картой"
     band_label = hypothesis.get("band_label")
     manual = " (ручная улика)" if hypothesis.get("manual") else ""
 
     support_text = _bullet(
         support,
-        "априор региона, сезона и контекста",
+        "априор региона и контекста",
     )
     lines = [
         (
@@ -63,7 +134,12 @@ def render_hypothesis(hypothesis: dict, index: int) -> str:
     ]
 
     if band_label:
-        lines.append(f"   Полоса: {band_label}")
+        lines.append(f"   Район: {band_label}")
+
+    archetype = hypothesis.get("archetype") or {}
+
+    if archetype:
+        lines.extend(_archetype_methodology(archetype))
 
     if contradict:
         lines.append(f"   Противоречит: {_bullet(contradict, '—')}")
@@ -82,9 +158,6 @@ def render_hypothesis(hypothesis: dict, index: int) -> str:
             + (f" — {message}" if message else "")
         )
 
-    if missing:
-        lines.append(f"   Не хватает: {', '.join(missing)}")
-
     lines.append(f"   Проверка: {next_check}")
 
     return "\n".join(lines)
@@ -94,10 +167,31 @@ def conclusion_lines(result: dict) -> list[str]:
     hypotheses = result.get("hypotheses") or []
     lines = []
 
+    # Блок аудита якорей: вердикт, точность, что доснять.
+    audit = result.get("anchor_audit") or {}
+    audit_lines = _anchor_audit_lines(audit)
+
+    if audit_lines:
+        lines.extend(audit_lines)
+        lines.append("")
+
+    has_direct = any(
+        item.get("hard_evidence") for item in hypotheses
+    )
+
+    # Если есть якорь-вердикт, generic-строка не нужна — он уже
+    # сказал можно или нельзя дать координату.
+    if not has_direct and not audit_lines:
+        lines.append(
+            "Точные координаты по этим кадрам не определяются: нет GPS, "
+            "читаемого адреса или уникального ориентира. Ниже — район "
+            "поиска и проверяемые версии."
+        )
+
     band = result.get("band") or {}
 
     if band.get("label"):
-        lines.append(f"Полоса широт: {band['label']}")
+        lines.append(f"Район поиска: {band['label']}")
 
     date_window = result.get("date_window")
 
@@ -106,8 +200,17 @@ def conclusion_lines(result: dict) -> list[str]:
             f"Окно даты съёмки: {date_window[0]}…{date_window[1]}"
         )
 
+    # Приоритеты районов (когда есть архетипы-кандидаты).
+    priorities = result.get("region_priorities") or {}
+    priority_lines = _region_priorities(priorities)
+
+    if priority_lines:
+        lines.extend(priority_lines)
+        lines.append("")
+
     for index, hypothesis in enumerate(hypotheses, start=1):
         lines.append(render_hypothesis(hypothesis, index))
+        lines.append("")
 
     rationale = result.get("no_data_rationale")
 

@@ -213,6 +213,56 @@ GRASS_GRADES: dict[str, str] = {
     "high": "трава высокая",
 }
 
+GRASS_COLORS: dict[str, str] = {
+    "green": "зелёная",
+    "dry": "сухая/жёлтая",
+    "mixed": "смешанная (зелёная и сухая)",
+}
+
+
+def grass_color_from_metrics(metrics: dict) -> str | None:
+    """Цвет травяного покрова по зелёной и сухой цветовым маскам."""
+
+    green = float(metrics.get("green_grass") or 0.0)
+    dry = float(metrics.get("dry_grass") or 0.0)
+
+    if green >= 6 and green >= dry * 1.2:
+        return "green"
+
+    if dry >= 6 and dry >= green * 1.2:
+        return "dry"
+
+    if green >= 2 or dry >= 2:
+        return "mixed"
+
+    return None
+
+
+def tree_hints_from_metrics(metrics: dict) -> list[str]:
+    """Осторожные подсказки по породам деревьев из цветовых масок.
+
+    Это не определение вида моделью, а признак для проверки:
+    светлые стволы — возможная берёза, тёмная зелень — хвойные,
+    светлая зелень — лиственные.
+    """
+
+    birch = float(metrics.get("birch_bark") or 0.0)
+    conifer = float(metrics.get("conifer") or 0.0)
+    broadleaf = float(metrics.get("broadleaf") or 0.0)
+    hints = []
+
+    if birch >= 2:
+        hints.append("берёза (светлые стволы), возможно")
+
+    if conifer >= 6 and conifer >= broadleaf * 1.15:
+        hints.append("хвойные деревья, возможно")
+    elif broadleaf >= 6 and broadleaf >= conifer * 1.15:
+        hints.append("лиственные деревья, возможно")
+    elif conifer >= 3 and broadleaf >= 3:
+        hints.append("смешанный лес, возможно")
+
+    return hints
+
 
 def grass_grade_from_metrics(metrics: dict) -> dict:
     """Словесная градация высоты травы по нижней трети кадра.
@@ -240,9 +290,13 @@ def grass_grade_from_metrics(metrics: dict) -> dict:
     else:
         grade = "high"
 
+    color = grass_color_from_metrics(metrics)
+
     return {
         "grade": grade,
         "label": GRASS_GRADES[grade],
+        "color": color,
+        "color_label": GRASS_COLORS.get(color) if color else None,
         "lower_texture": texture,
         "smooth_lower": smooth,
     }
@@ -299,6 +353,8 @@ def build_clue(
     leaf_pct: int | None = None,
     grass_h_cm: float | None = None,
     grass_grade: str | None = None,
+    grass_color: str | None = None,
+    tree_hints: list[str] | None = None,
     conflicts: list[dict] | None = None,
     notes: str = "",
     latitude: float | None = None,
@@ -330,13 +386,24 @@ def build_clue(
         grass_text = (
             f", трава: {GRASS_GRADES.get(grass_grade, grass_grade)}"
         )
+
+        if grass_color:
+            grass_text += (
+                f" ({GRASS_COLORS.get(grass_color, grass_color)})"
+            )
     elif grass_h_cm is not None:
         grass_text = f", трава ≈{grass_h_cm:g} см"
+
+    tree_text = ""
+
+    if tree_hints:
+        tree_text = ", деревья: " + "; ".join(tree_hints)
 
     text = (
         f"Фенология: {spec['label']}; "
         f"листва ≈{leaf_pct}%"
         + grass_text
+        + tree_text
         + (
             f"; окно даты {window['start']}…{window['end']}"
             if window.get("start")
@@ -376,6 +443,11 @@ def build_clue(
             "grass_label": (
                 GRASS_GRADES.get(grass_grade) if grass_grade else None
             ),
+            "grass_color": grass_color,
+            "grass_color_label": (
+                GRASS_COLORS.get(grass_color) if grass_color else None
+            ),
+            "tree_hints": tree_hints or [],
             "conflicts": conflicts or [],
             "notes": notes or None,
             "date_window": [window.get("start"), window.get("end")],
@@ -397,6 +469,8 @@ def analyze_frames(
     phases: Counter = Counter()
     vegetation: list[float] = []
     grass_grades: Counter = Counter()
+    grass_colors: Counter = Counter()
+    tree_hints: Counter = Counter()
     last_timestamp = 0.0
 
     for frame in frames:
@@ -406,9 +480,15 @@ def analyze_frames(
             continue
 
         phases[phase_from_metrics(metrics)] += 1
-        grass_grades[
-            grass_grade_from_metrics(metrics)["grade"]
-        ] += 1
+        grass = grass_grade_from_metrics(metrics)
+        grass_grades[grass["grade"]] += 1
+
+        if grass.get("color"):
+            grass_colors[grass["color"]] += 1
+
+        for hint in tree_hints_from_metrics(metrics):
+            tree_hints[hint] += 1
+
         vegetation.append(float(metrics.get("vegetation") or 0.0))
         last_timestamp = float(frame.get("timestamp") or 0.0)
 
@@ -419,12 +499,22 @@ def analyze_frames(
     mean_vegetation = sum(vegetation) / len(vegetation)
     leaf_pct = int(round(max(0.0, min(100.0, mean_vegetation * 3.0))))
     grass_grade = grass_grades.most_common(1)[0][0] if grass_grades else None
+    grass_color = (
+        grass_colors.most_common(1)[0][0]
+        if grass_colors
+        else None
+    )
+    hints = [
+        item for item, _ in tree_hints.most_common(4)
+    ]
     conflicts = _phase_conflicts(phases)
 
     clue = build_clue(
         phase,
         leaf_pct=leaf_pct,
         grass_grade=grass_grade,
+        grass_color=grass_color,
+        tree_hints=hints,
         conflicts=conflicts,
         created_at=created_at,
         latitude=latitude,
@@ -438,6 +528,8 @@ def analyze_frames(
         "frames": len(vegetation),
         "distribution": dict(phases),
         "grass": dict(grass_grades),
+        "grass_color": grass_color,
+        "tree_hints": hints,
         "conflicts": conflicts,
     }
 
@@ -502,12 +594,17 @@ def temporal_conflict_clue(
 __all__ = [
     "LAT_BANDS",
     "PHASES",
+    "GRASS_COLORS",
+    "GRASS_GRADES",
     "analyze_frames",
     "band_for",
     "build_clue",
     "conflict_with_created_at",
     "date_window",
+    "grass_color_from_metrics",
+    "grass_grade_from_metrics",
     "leaf_pct_from_metrics",
     "phase_from_metrics",
     "temporal_conflict_clue",
+    "tree_hints_from_metrics",
 ]

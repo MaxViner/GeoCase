@@ -40,6 +40,11 @@ METRIC_KEYS = (
     "vertical_edges",
     "horizontal_edges",
     "horizon_ratio",
+    "green_grass",
+    "dry_grass",
+    "birch_bark",
+    "conifer",
+    "broadleaf",
 )
 
 
@@ -157,6 +162,44 @@ def analyze_frame(path: Path) -> dict:
         (rgb[:, :, 0] - rgb[:, :, 2]) > 18
     ) & (saturation > 25)
 
+    # Растительность и трава: нижняя половина кадра отвечает за
+    # покров, средняя — за стволы и кроны. Это цветовые эвристики,
+    # а не определение породы моделью.
+    ground = rows >= height * 0.5
+    middle = (
+        (rows >= height * 0.15)
+        & (rows < height * 0.85)
+    )
+
+    green_grass = vegetation & ground
+
+    dry_grass = (
+        (hue >= 8)
+        & (hue <= 42)
+        & (saturation > 45)
+        & (value > 70)
+    ) & ground
+
+    birch_bark = (
+        (value > 150)
+        & (value < 248)
+        & (saturation < 38)
+    ) & middle
+
+    conifer = (
+        (hue >= 45)
+        & (hue <= 115)
+        & (saturation > 40)
+        & (value < 105)
+    )
+
+    broadleaf = (
+        (hue >= 45)
+        & (hue <= 115)
+        & (saturation > 40)
+        & (value >= 105)
+    )
+
     colorfulness = float(
         (
             np.abs(rgb[:, :, 0] - rgb[:, :, 1])
@@ -192,6 +235,11 @@ def analyze_frame(path: Path) -> dict:
         "vertical_edges": round(vertical_edges, 2),
         "horizontal_edges": round(horizontal_edges, 2),
         "horizon_ratio": round(float(horizon_ratio), 3),
+        "green_grass": round(float(green_grass.mean() * 100), 1),
+        "dry_grass": round(float(dry_grass.mean() * 100), 1),
+        "birch_bark": round(float(birch_bark.mean() * 100), 1),
+        "conifer": round(float(conifer.mean() * 100), 1),
+        "broadleaf": round(float(broadleaf.mean() * 100), 1),
     }
 
     metrics["palette"] = _palette(
@@ -282,6 +330,45 @@ def describe_metrics(metrics: dict) -> dict:
             "скалы или плотная застройка, возможно"
         )
 
+    # Трава: цвет важнее высоты — зелёный и сухой покров дают разные
+    # сезоны. Это эвристика по цветовым маскам, а не ботаника.
+    green_grass = float(metrics.get("green_grass") or 0.0)
+    dry_grass = float(metrics.get("dry_grass") or 0.0)
+
+    if green_grass >= 8 and green_grass >= dry_grass * 1.25:
+        grass_color = "трава зелёная"
+    elif dry_grass >= 8 and dry_grass >= green_grass * 1.25:
+        grass_color = "трава сухая или жёлтая"
+    elif green_grass >= 3 or dry_grass >= 3:
+        grass_color = "трава смешанная (зелёная и сухая)"
+    else:
+        grass_color = None
+
+    if grass_color:
+        landscape.append(grass_color)
+
+    # Породы деревьев: светлые стволы — берёза; тёмная и светлая
+    # зелень разделяют хвойные и лиственные. Точность низкая, поэтому
+    # формулировки осторожные.
+    birch = float(metrics.get("birch_bark") or 0.0)
+    conifer = float(metrics.get("conifer") or 0.0)
+    broadleaf = float(metrics.get("broadleaf") or 0.0)
+    tree_hints = []
+
+    if birch >= 2:
+        tree_hints.append("берёза (светлые стволы), возможно")
+
+    if conifer >= 6 and conifer >= broadleaf * 1.15:
+        tree_hints.append("хвойные деревья, возможно")
+    elif broadleaf >= 6 and broadleaf >= conifer * 1.15:
+        tree_hints.append("лиственные деревья, возможно")
+    elif conifer >= 3 and broadleaf >= 3:
+        tree_hints.append("смешанный лес, возможно")
+
+    for hint in tree_hints:
+        if hint not in landscape:
+            landscape.append(hint)
+
     if not landscape:
         landscape.append("выраженные признаки не найдены")
 
@@ -300,6 +387,8 @@ def describe_metrics(metrics: dict) -> dict:
         "complexity": complexity,
         "palette": metrics.get("palette", []),
         "horizon_ratio": metrics["horizon_ratio"],
+        "grass_color": grass_color,
+        "tree_hints": tree_hints,
     }
 
 
@@ -357,6 +446,27 @@ def aggregate_profile(frames: list[dict]) -> dict:
         )
     )
 
+    grass_values = [
+        frame["descriptors"].get("grass_color")
+        for frame in frames
+        if frame["descriptors"].get("grass_color")
+    ]
+
+    grass_color = (
+        Counter(grass_values).most_common(1)[0][0]
+        if grass_values
+        else None
+    )
+
+    tree_counts = Counter(
+        item
+        for frame in frames
+        for item in frame["descriptors"].get(
+            "tree_hints",
+            [],
+        )
+    )
+
     return {
         "lighting": most_common("lighting"),
         "weather": most_common("weather"),
@@ -364,11 +474,16 @@ def aggregate_profile(frames: list[dict]) -> dict:
         "complexity": most_common("complexity"),
         "landscape": [
             item
-            for item, _ in landscape_counts.most_common(6)
+            for item, _ in landscape_counts.most_common(8)
         ],
         "palette": [
             item
             for item, _ in palette_counts.most_common(5)
+        ],
+        "grass_color": grass_color,
+        "tree_hints": [
+            item
+            for item, _ in tree_counts.most_common(4)
         ],
         "metrics": metrics,
         "sampled_frames": len(frames),
@@ -381,13 +496,18 @@ def observation_text(descriptors: dict) -> str:
     landscape = ", ".join(
         descriptors.get("landscape", [])
     )
+    grass = descriptors.get("grass_color")
+    trees = ", ".join(descriptors.get("tree_hints") or [])
 
     return (
         f"Визуальный профиль: "
         f"{descriptors.get('lighting', 'не определено')}; "
         f"{descriptors.get('weather', 'не определено')}; "
         f"{descriptors.get('season', 'не определено')}; "
-        f"сцена: {landscape or 'не определена'}."
+        f"сцена: {landscape or 'не определена'}"
+        + (f"; {grass}" if grass else "")
+        + (f"; деревья: {trees}" if trees else "")
+        + "."
     )
 
 

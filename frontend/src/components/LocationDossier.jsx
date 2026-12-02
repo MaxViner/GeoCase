@@ -255,14 +255,6 @@ export default function LocationDossier({ job, onReview }) {
                                     </p>
                                 )}
 
-                                {Array.isArray(item.missing)
-                                    && item.missing.length > 0 && (
-                                    <p className="dossier-hypothesis-line">
-                                        <span>Не хватает:</span>{" "}
-                                        {item.missing.join(", ")}
-                                    </p>
-                                )}
-
                                 {item.next_check && (
                                     <p className="dossier-hypothesis-check">
                                         <span>Проверка:</span>{" "}
@@ -507,14 +499,6 @@ export default function LocationDossier({ job, onReview }) {
                         {profile.device}
                     </ProfileLine>
 
-                    <ProfileLine label="Дата файла">
-                        {profile.created_at}
-                    </ProfileLine>
-
-                    <ProfileLine label="Сезон">
-                        {profile.season}
-                    </ProfileLine>
-
                     <ProfileLine label="Освещённость">
                         {visual.lighting}
                     </ProfileLine>
@@ -540,7 +524,6 @@ export default function LocationDossier({ job, onReview }) {
                     </ProfileLine>
 
                     {!profile.device
-                        && !profile.created_at
                         && !visual.lighting
                         && !audio.environment
                         && !road.road_detected && (

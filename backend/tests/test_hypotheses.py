@@ -101,7 +101,7 @@ def test_engine_builds_hypothesis_with_support_and_check():
     )
 
     assert km["support"]
-    assert km["missing"]
+    assert not km["missing"]
     assert km["next_check"]
     assert 0.0 < km["confidence"] < 1.0
     assert any("km_post" in line for line in km["support"])
@@ -167,11 +167,15 @@ def test_empty_evidence_builds_prior_hypotheses():
     result = engine.run([], build_context({}, 0.0))
     hypotheses = result["hypotheses"]
 
-    assert len(hypotheses) == 3
+    assert len(hypotheses) == 6
     assert result["no_data_rationale"]
     assert all(item["id"] for item in hypotheses)
     assert all(item["next_check"] for item in hypotheses)
     assert all(item["region"] for item in hypotheses)
+    assert all(
+        item["bbox"].get("lon_min") is not None
+        for item in hypotheses
+    )
     assert all(
         "неизвест" not in item["statement"].casefold()
         for item in hypotheses
@@ -221,7 +225,7 @@ def test_report_renders_informative_conclusions():
 def test_summarize_without_evidence_builds_priors():
     dossier = summarize([], {}, 0.0)
 
-    assert len(dossier["hypotheses"]) == 3
+    assert len(dossier["hypotheses"]) == 6
     assert dossier["no_data_rationale"]
     assert all(
         item["next_check"] for item in dossier["hypotheses"]

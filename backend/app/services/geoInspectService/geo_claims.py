@@ -231,3 +231,76 @@ def extract_geo_claims(stages: dict, *, max_claims: int = MAX_CLAIMS) -> dict:
                 "Усадьба и церковь в одной реплике — гипотеза соседства; проверьте по карте.",
                 "Одинаковый класс зданий — повод сравнить архитектуру и реестры объектов.",
             ]}
+
+
+def claim_evidence(stages: dict, duration: float = 0.0) -> list[dict]:
+    """Утверждение о числе дворов → контрактная улика settlement_trace.
+
+    Движок опирается не на сам claim, а на улику с implies: «здесь был
+    бывший населённый пункт, N дворов на старой карте». Дальше
+    composite соединяет её с дорогой (road_profile/traffic_noise) в
+    архетип исчезнувшей деревни (village_site, правило R11).
+
+    Число дворов без сверки с датированной картой — это утверждение
+    автора, а не факт: помечаем map_edition_unverified и держим вес
+    средним. Неопределённая модалность («кажется, двенадцать») вес
+    снижает.
+    """
+
+    result = []
+
+    for claim in extract_geo_claims(stages).get("claims") or []:
+        predicate = claim.get("predicate")
+
+        if predicate not in ("house_count_on_old_map_mentioned",
+                             "house_count_mentioned"):
+            continue
+
+        try:
+            houses = int(claim.get("value"))
+        except (TypeError, ValueError):
+            continue
+
+        if houses <= 0:
+            continue
+
+        details = dict(claim.get("details") or {})
+        details.update({
+            "house_count": houses,
+            "site_type": "former village",
+            "origin": "claim",
+        })
+
+        on_map = predicate == "house_count_on_old_map_mentioned"
+
+        # Решающий признак — старая карта: без неё число дворов не
+        # привязано к историческому состоянию и тянет гипотезу вниз.
+        confidence = 0.55 if on_map else 0.4
+
+        if claim.get("modality") == "uncertain":
+            confidence = round(confidence * 0.6, 3)
+
+        support = (claim.get("support") or [{}])[0]
+        start = _number(support.get("start")) or 0.0
+        end = _number(support.get("end")) or start
+
+        quote = str(support.get("quote") or "").strip()
+
+        result.append({
+            "kind": "settlement_trace",
+            "label": "Число дворов на старой карте",
+            "text": (
+                f"упомянуто {houses} дворов "
+                + ("на старой/царской карте" if on_map else "как число дворов")
+                + (f": «{quote[:120]}»" if quote else "")
+            ),
+            "confidence": round(confidence, 3),
+            "country_hints": {},
+            "start": start,
+            "end": end if end > start else duration,
+            "artifact": None,
+            "frame_artifact": support.get("artifact"),
+            "details": details,
+        })
+
+    return result

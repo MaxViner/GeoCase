@@ -94,9 +94,11 @@ def test_fallback_priors_preserve_longitude_bbox():
         "region": {"lat_min": 40.5, "lat_max": 55.5, "lon_min": 46.5, "lon_max": 87.5},
     })
 
-    assert len(priors) == 3
-    assert all(item["bbox"]["lon_min"] == 46.5 for item in priors)
-    assert all(item["bbox"]["lon_max"] == 87.5 for item in priors)
+    assert len(priors) == 9
+    assert all(46.5 <= item["bbox"]["lon_min"] <= 87.5 for item in priors)
+    assert all(46.5 <= item["bbox"]["lon_max"] <= 87.5 for item in priors)
+    assert len({item["bbox"]["lon_min"] for item in priors}) == 3
+    assert len({item["bbox"]["lat_min"] for item in priors}) == 3
 
 
 # ─────────────────── 2.2.1: страна заменяет DEFAULT_REGION ───────────────────

@@ -71,6 +71,17 @@ function formatDate(value) {
 }
 
 
+function formatCoord(value) {
+    const number = Number(value);
+
+    if (!Number.isFinite(number)) {
+        return "—";
+    }
+
+    return number.toFixed(6);
+}
+
+
 export default function GhostMapPage() {
     const containerRef = useRef(null);
     const mapRef = useRef(null);
@@ -101,8 +112,43 @@ export default function GhostMapPage() {
     const [useNominatim, setUseNominatim] = useState(false);
     const [manualMode, setManualMode] = useState(false);
     const [roadsLoading, setRoadsLoading] = useState(false);
+    const [selectedGhostId, setSelectedGhostId] = useState("");
 
     manualRef.current = manualMode;
+
+    const ghostRows = ghosts?.features?.map((feature, index) => {
+        const coordinates = feature?.geometry?.coordinates || [];
+        const properties = feature?.properties || {};
+        const lon = Number(coordinates?.[0]);
+        const lat = Number(coordinates?.[1]);
+        const id = String(
+            properties.id
+            || properties.name
+            || `${lat}:${lon}:${index}`
+        );
+
+        return {
+            id,
+            index,
+            name: properties.name || `Призрак ${index + 1}`,
+            lat,
+            lon,
+            uyezd: properties.uyezd || "",
+        };
+    }).filter((item) => Number.isFinite(item.lat) && Number.isFinite(item.lon)) || [];
+
+    const focusGhost = useCallback((ghost) => {
+        const map = mapRef.current;
+
+        if (!map || !ghost) {
+            return;
+        }
+
+        setSelectedGhostId(ghost.id);
+        map.setView([ghost.lat, ghost.lon], Math.max(map.getZoom(), 13), {
+            animate: true,
+        });
+    }, []);
 
 
     const pollStatus = useCallback(async () => {
@@ -166,6 +212,21 @@ export default function GhostMapPage() {
             loadMapData();
         }
     }, [generatedAt, loadMapData]);
+
+    useEffect(() => {
+        if (!ghostRows.length) {
+            setSelectedGhostId("");
+            return;
+        }
+
+        setSelectedGhostId((current) => {
+            if (current && ghostRows.some((item) => item.id === current)) {
+                return current;
+            }
+
+            return ghostRows[0].id;
+        });
+    }, [ghostRows]);
 
 
     // ── карта ────────────────────────────────────────────
@@ -299,16 +360,26 @@ export default function GhostMapPage() {
         }
 
         layers.ghosts = L.geoJSON(ghosts, {
-            pointToLayer: (feature, latlng) => L.circleMarker(
-                latlng,
-                {
-                    radius: 9,
-                    color: "#cc0000",
-                    fillColor: "#cc0000",
-                    fillOpacity: 0.2,
-                    weight: 2,
-                },
-            ),
+            pointToLayer: (feature, latlng) => {
+                const properties = feature.properties || {};
+                const featureId = String(
+                    properties.id
+                    || properties.name
+                    || `${latlng.lat}:${latlng.lng}`
+                );
+                const isSelected = selectedGhostId && featureId === selectedGhostId;
+
+                return L.circleMarker(
+                    latlng,
+                    {
+                        radius: isSelected ? 11 : 9,
+                        color: isSelected ? "#ffd166" : "#cc0000",
+                        fillColor: isSelected ? "#ff595e" : "#cc0000",
+                        fillOpacity: isSelected ? 0.5 : 0.2,
+                        weight: isSelected ? 3 : 2,
+                    },
+                );
+            },
             onEachFeature: (feature, layer) => {
                 const properties = feature.properties || {};
                 const [lon, lat] = feature.geometry.coordinates;
@@ -354,7 +425,7 @@ export default function GhostMapPage() {
                 layer.bindPopup(content);
             },
         }).addTo(map);
-    }, [ghosts]);
+    }, [ghosts, selectedGhostId]);
 
 
     // совпавшие НП
@@ -854,13 +925,72 @@ export default function GhostMapPage() {
                         </div>
                     </aside>
 
-                    <div className="ghost-map__stage">
+                    <div className="ghost-map__map-wrap">
                         <div
                             ref={containerRef}
-                            className="ghost-map__canvas"
+                            className="ghost-map__map"
                         />
                     </div>
+
+                    <aside className="ghost-map__side ghost-map__side--right">
+                        <div className="dev-card">
+                            <h3>Призраки</h3>
+
+                            <p className="muted">
+                                Клик по названию переносит карту к выбранной точке.
+                            </p>
+
+                            {!ghostRows.length ? (
+                                <p className="muted">
+                                    Нет призраков с координатами.
+                                </p>
+                            ) : (
+                                <div
+                                    style={{
+                                        maxHeight: "70vh",
+                                        overflow: "auto",
+                                    }}
+                                >
+                                    <table className="dev-table">
+                                        <thead>
+                                            <tr>
+                                                <th>Название</th>
+                                                <th>Широта</th>
+                                                <th>Долгота</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {ghostRows.map((ghost) => (
+                                                <tr
+                                                    key={ghost.id}
+                                                    style={{
+                                                        background: ghost.id === selectedGhostId
+                                                            ? "rgba(255, 209, 102, 0.12)"
+                                                            : "transparent",
+                                                    }}
+                                                >
+                                                    <td>
+                                                        <button
+                                                            type="button"
+                                                            className="ghost-map__ghost-link"
+                                                            onClick={() => focusGhost(ghost)}
+                                                            title={`Показать ${ghost.name} на карте`}
+                                                        >
+                                                            {ghost.name}
+                                                        </button>
+                                                    </td>
+                                                    <td>{formatCoord(ghost.lat)}</td>
+                                                    <td>{formatCoord(ghost.lon)}</td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            )}
+                        </div>
+                    </aside>
                 </div>
+
             </section>
         </main>
     );

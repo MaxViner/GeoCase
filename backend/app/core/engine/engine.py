@@ -23,10 +23,38 @@ from app.config import (
     DEFAULT_REGION,
 )
 from app.core.evidence.clustering import GLOBAL_CLUSTER
-from app.core.evidence.contract import (
-    TYPE_MAP,
-    build_context,
-)
+TYPE_MAP = {
+    "phenology": "phenology",
+    "bird_species": "bird",
+    "tree_species": "tree_species",
+    "historical_remnant": "historical_remnant",
+    "km_post": "km_post",
+    "km_post_match": "km_post_match",
+    "road_noise": "traffic_noise",
+    "road_geometry": "road_profile",
+    "visual_profile": "vegetation",
+    "scene_profile": "vegetation",
+    "sound_event": "sound",
+    "audio_profile": "traffic_noise",
+    "created_at": "meta",
+    "temporal_conflict": "meta",
+    "place_mention": "place_name",
+    "address": "place_name",
+    "coordinates": "coordinates",
+    "language": "language",
+    "phone": "contact",
+    "link": "contact",
+    "business": "brand",
+    "transport": "transport",
+    "units": "units",
+    "repetition": "sign_text",
+    "road_shape": "road_profile",
+    "settlement_trace": "historical_remnant",
+    "flora": "tree_species",
+    "village_site": "village_site",
+}
+from app.core.engine.composite import ARCHETYPES, derive as derive_composite
+from app.core.engine import archetypes as archetypes_layer
 
 LR_POS = 3.0
 LR_NEG = 1.5
@@ -60,7 +88,7 @@ CHANNEL_TYPES = frozenset({
 # ТЗ 2.1.4: R3/R4/R7 (фенология, птицы, растительность) порождают
 # гипотезы с низким prior — но только когда их полоса действительно
 # сужает априор (см. CHANNEL_SEED_RULES в _seeds).
-LOCATION_RULES = frozenset({"R1", "R2", "R3", "R4", "R6", "R7"})
+LOCATION_RULES = frozenset({"R1", "R2", "R3", "R4", "R6", "R7", "R11"})
 
 # Канальные правила-посевов: их улики становятся гипотезой только
 # при реальном сужении априорной полосы (ТЗ 2.1.4 + 2.3.2).
@@ -94,8 +122,8 @@ GROUPS = {
     "transport": "text",
     "units": "text",
     "meta": "meta",
+    "village_site": "site",
 }
-
 # Что имеет смысл запросить дополнительно. Порядок — приоритет проверки.
 CANDIDATE_CHECKS = (
     "km_post",
@@ -657,7 +685,7 @@ def _statement(rule_id: str, ev: dict) -> str:
         else:
             head = phase or "сезонная фаза"
 
-        return f"Фенология: {head} — широтная полоса и окно даты"
+        return f"Фенология: {head} — район и окно даты"
 
     if rule_id == "R4":
         species = implies.get("species") or "вид птицы"
@@ -679,7 +707,7 @@ def _statement(rule_id: str, ev: dict) -> str:
         return "Координаты из метаданных задают прямое место съёмки"
 
     if rule_id == "R7":
-        return f"Ландшафт и сезон: {ev.get('observed')[:160]}"
+        return f"Ландшафт: {ev.get('observed')[:160]}"
 
     if rule_id == "R8":
         return f"Акустический фон: {ev.get('observed')[:160]}"
@@ -688,9 +716,28 @@ def _statement(rule_id: str, ev: dict) -> str:
         return f"Текстовая улика: {ev.get('observed')[:160]}"
 
     if rule_id == "R10":
+        return "оценить возраст запустения по зарастанию контура"
+
+    if rule_id == "R11":
         return (
-            "Заброшенное строение с деревом в контуре — "
-            "признак длительного запустения"
+            "сверить с историческими картами уезда: деревни 8–20 дворов "
+            "на лесной дороге; найти на спутнике заросшую поляну "
+            "прямоугольной формы у современной трассы"
+        )
+
+    if rule_id == "R12":
+        implies = ev.get("implies") or {}
+        houses = implies.get("house_count")
+
+        if houses:
+            return (
+                f"Исчезнувшая деревня на {houses} дворов у дороги: "
+                "следы застройки и придорожные изменения профиля"
+            )
+
+        return (
+            "Исчезнувшая малодворная деревня у дороги: "
+            "следы поселения и придорожные изменения"
         )
 
     return f"Улика {ev.get('type')}: {ev.get('observed')[:160]}"
@@ -716,8 +763,8 @@ def _next_check(rule_id: str, ev: dict, region, missing: list[str]) -> str:
 
     if rule_id == "R3":
         return (
-            "сверить фенофазу с фенотаблицей региона и датой файла; "
-            "искать кадр с цветущим деревом"
+            "сверить фенофазу с фенотаблицей региона; "
+            "искать кадр с цветущим деревом или устойчивым снегом"
         )
 
     if rule_id == "R4":
@@ -738,26 +785,50 @@ def _next_check(rule_id: str, ev: dict, region, missing: list[str]) -> str:
             "проверить отсутствие живой застройки в кандидатах"
         )
 
+    if rule_id == "R11":
+        houses = implies.get("house_count")
+
+        if houses:
+            return (
+                f"сверить с историческими картами уезда: деревни ~{houses} дворов "
+                "на лесной дороге; найти на спутнике заросшую поляну "
+                "прямоугольной формы у современной трассы"
+            )
+
+        return (
+            "сверить с историческими картами уезда: малодворные деревни "
+            "8–20 дворов на лесной дороге; спутник: заросшая поляна "
+            "у асфальта, прямоугольные контуры, плодовые деревья"
+        )
+
+    if rule_id == "P1":
+        archetype = ev.get("archetype") or {}
+        check = archetype.get("check") or ""
+
+        if check:
+            return check
+
+        return (
+            "искать по историческим картам уезда и спутнику "
+            "локации этого класса"
+        )
+
     if rule_id in ("P0", "R0"):
         if region:
             return (
-                f"сверить априорную полосу "
+                f"сверить априорный сектор "
                 f"{region[0]:.2f}–{region[1]:.2f}° с.ш. с картой "
-                "дорог; сузить по км-столбам, топонимам или GPS"
+                "дорог; сузить по км-столбам, топонимам, исторической "
+                "карте или GPS"
             )
 
-        return "сверить априорную полосу с картой и найти первую зацепку"
+        return "сверить априорный сектор с картой и найти первую зацепку"
 
     if region:
-        extra = (
-            f"; дополнить: {', '.join(missing)}"
-            if missing
-            else ""
-        )
-
         return (
             f"спутниковая проверка bbox "
-            f"{region[0]:.2f}–{region[1]:.2f}° с.ш.{extra}"
+            f"{region[0]:.2f}–{region[1]:.2f}° с.ш.: "
+            "сверить дорогу, остатки строений и историческую карту"
         )
 
     return "сверить улику с соседними кадрами и картой"
@@ -919,6 +990,11 @@ RULES = (
         "id": "R10",
         "types": ("historical_remnant",),
         "prior_odds": 0.15,
+    },
+    {
+        "id": "R11",
+        "types": ("village_site",),
+        "prior_odds": 0.35,
     },
 )
 
@@ -1195,50 +1271,96 @@ def _band_weights(context: dict) -> list[float]:
 
 
 def fallback_priors(context: dict) -> list[dict]:
-    """Улик нет — это не «неизвестно», а три априорные полосы."""
+    """Улик нет — это не «неизвестно», а сетка априорных секторов.
+
+    Область делится на 3×3 по широте и долготе: сужать только широту
+    нечестно, потому что долгота остаётся неизвестной. Каждый сектор —
+    рабочая зона проверки, а не найденная точка.
+    """
 
     prior_bbox = _context_bbox(context)
-    band = _region(prior_bbox) or list(DEFAULT_REGION)
-    season = context.get("season") or "сезон не указан"
+    box = _bbox(prior_bbox) or _bbox(DEFAULT_REGION)
     time_window = context.get("time_window")
-    step = (band[1] - band[0]) / 3 or 1.0
     weights = _band_weights(context)
+
+    if not box:
+        return []
+
+    lat_span = box["lat_max"] - box["lat_min"]
+    lat_step = lat_span / 3 if lat_span > 0 else 1.0
+
+    has_lon = (
+        box.get("lon_min") is not None
+        and box.get("lon_max") is not None
+    )
+    lon_span = (
+        (box["lon_max"] - box["lon_min"])
+        if has_lon
+        else 0.0
+    )
+    lon_step = lon_span / 3 if lon_span > 0 else 1.0
+    lon_steps = 3 if has_lon else 1
 
     priors = []
 
-    for index in range(3):
-        low = band[0] + index * step
-        high = band[0] + (index + 1) * step
+    for lat_index in range(3):
+        lat_low = box["lat_min"] + lat_index * lat_step
+        lat_high = lat_low + lat_step
         density_note = (
             ""
-            if abs(weights[index] - 1 / 3) < 1e-9
-            else f"; плотность дорог {weights[index] * 100:.0f}%"
+            if abs(weights[lat_index] - 1 / 3) < 1e-9
+            else f"; плотность дорог {weights[lat_index] * 100:.0f}%"
         )
-        bbox = {
-            "lat_min": round(low, 3),
-            "lat_max": round(high, 3),
-            "lon_min": (prior_bbox or {}).get("lon_min"),
-            "lon_max": (prior_bbox or {}).get("lon_max"),
-        }
-        priors.append({
-            "rule_id": "P0",
-            "statement": (
-                f"Априор: полоса {low:.1f}–{high:.1f}° с.ш., "
-                f"{season}{density_note}; проверить приоритетный кластер"
-            ),
-            "cluster_id": None,
-            "region": [round(low, 3), round(high, 3)],
-            "bbox": bbox,
-            "time": list(time_window) if time_window else None,
-            "narrowed": False,
-            "band_label": BAND_PRIOR_LABEL,
-            # Равные полосы дают 0.1, как раньше; при данных OSM
-            # более насыщенная дорогами полоса получает больший prior.
-            "prior_odds": round(0.1 * weights[index] * 3, 6),
-            "source_type": "prior",
-            "source_observed": "приор региона и сезона",
-            "_evidence": None,
-        })
+
+        for lon_index in range(lon_steps):
+            lon_low = (
+                box["lon_min"] + lon_index * lon_step
+                if has_lon
+                else None
+            )
+            lon_high = lon_low + lon_step if has_lon else None
+            bbox = {
+                "lat_min": round(lat_low, 3),
+                "lat_max": round(lat_high, 3),
+                "lon_min": (
+                    round(lon_low, 3)
+                    if lon_low is not None
+                    else None
+                ),
+                "lon_max": (
+                    round(lon_high, 3)
+                    if lon_high is not None
+                    else None
+                ),
+            }
+
+            if has_lon:
+                area = (
+                    f"{lat_low:.1f}–{lat_high:.1f}° с.ш., "
+                    f"{lon_low:.1f}–{lon_high:.1f}° в.д."
+                )
+            else:
+                area = f"{lat_low:.1f}–{lat_high:.1f}° с.ш."
+
+            priors.append({
+                "rule_id": "P0",
+                "statement": (
+                    f"Априорный сектор {area}{density_note}: "
+                    "проверить придорожную застройку и остатки строений"
+                ),
+                "cluster_id": f"prior-{lat_index}-{lon_index}",
+                "region": [round(lat_low, 3), round(lat_high, 3)],
+                "bbox": bbox,
+                "time": list(time_window) if time_window else None,
+                "narrowed": False,
+                "band_label": BAND_PRIOR_LABEL,
+                # Равные сектора дают 0.1; плотность дорог усиливает
+                # широтную полосу внутри сетки.
+                "prior_odds": round(0.1 * weights[lat_index], 6),
+                "source_type": "prior",
+                "source_observed": "априорная сетка региона",
+                "_evidence": None,
+            })
 
     return priors
 
@@ -1251,6 +1373,11 @@ def score(hypo: dict, evidence: list[dict]) -> dict:
     groups: dict[str, list[dict]] = defaultdict(list)
 
     for ev in evidence:
+        # Дата создания файла и производный сезон не подтверждают
+        # место: видео может быть нарезкой из разных съёмок.
+        if ev.get("type") == "meta":
+            continue
+
         ev_cluster = ev.get("cluster_id") or GLOBAL_CLUSTER
 
         if cluster_id in (None, GLOBAL_CLUSTER):
@@ -1396,16 +1523,16 @@ def _describe(ev: dict, *, positive: bool = True) -> str:
 
 
 def _missing_for(cluster_id, evidence: list[dict]) -> list[str]:
-    available = {
-        ev.get("type")
-        for ev in evidence
-        if ev.get("cluster_id") in (GLOBAL_CLUSTER, cluster_id)
-    }
+    """Список отсутствующих каналов больше не показывается.
 
-    return [
-        name for name in CANDIDATE_CHECKS
-        if name not in available
-    ][:3]
+    Отрицательный перечень «не хватает: km_post, sign_text» вводит в
+    заблуждение: этих объектов может просто не быть в кадре. Вместо
+    него отчёт даёт позитивный список того, что помогло бы.
+    """
+
+    del cluster_id, evidence
+
+    return []
 
 
 def _select(scored: list[dict], limit: int) -> list[dict]:
@@ -1454,7 +1581,6 @@ def run(evidence: list[dict], context: dict | None = None) -> dict:
     date_state = _resolve_date_window(items, context)
     capture_window = date_state["window"]
     date_conflicts = list(date_state["conflicts"])
-
     # 1.4: дата файла — верхняя граница, а не источник сезона. При
     # конфликте со сценой вес мета-канала падает почти до нуля.
     if any(item.get("kind") == "meta_vs_scene" for item in date_conflicts):
@@ -1480,11 +1606,32 @@ def run(evidence: list[dict], context: dict | None = None) -> dict:
             ),
         }
 
+    # Композитные улики: производные выводы из сочетания признаков.
+    # Добавляются до посева гипотез, чтобы архетип «исчезнувшая
+    # деревня у дороги» мог породить собственную гипотезу.
+    items = items + [
+        normalize_evidence(item)
+        for item in derive_composite(items)
+    ]
+
     seeds = _seeds(items, context) if items else []
     used_priors = not seeds
+    used_geometry = False
 
     if used_priors:
-        seeds = fallback_priors(context)
+        # Улик для гипотез нет. Сетка секторов честно говорит «не
+        # знаем где», но не подсказывает что искать. Первыми идут
+        # архетипы — классы локаций; сетка добирает список до нужной
+        # длины и гарантирует, что долготное сужение не потерялось.
+        prior_bbox = _context_bbox(context)
+        seeds = archetypes_layer.build(context, items, bbox=prior_bbox)
+        used_geometry = not seeds
+
+        if len(seeds) < MAX_HYPOTHESES:
+            for sector in fallback_priors(context):
+                if len(seeds) >= MAX_HYPOTHESES:
+                    break
+                seeds.append(sector)
 
     scored = []
 
@@ -1511,7 +1658,13 @@ def run(evidence: list[dict], context: dict | None = None) -> dict:
 
         region = seed.get("region")
         bbox = seed.get("bbox")
-        band = _band_info(region, context, bbox)
+
+        if seed.get("rule_id") in ("P0", "P1"):
+            # Априорный сектор и архетип класса локации не являются
+            # сужением по уликам.
+            band = {"narrowed": False, "label": BAND_PRIOR_LABEL}
+        else:
+            band = _band_info(region, context, bbox)
         geometry = _geometry(
             region,
             seed.get("time"),
@@ -1535,6 +1688,7 @@ def run(evidence: list[dict], context: dict | None = None) -> dict:
                 seed.get("_evidence") or {
                     "implies": {},
                     "observed": seed["statement"],
+                    "archetype": seed.get("archetype") or {},
                 },
                 region,
                 missing,
@@ -1544,6 +1698,7 @@ def run(evidence: list[dict], context: dict | None = None) -> dict:
             "contributions": result["contributions"],
             "conflicts": conflicts,
             "rule_id": seed["rule_id"],
+            "archetype": seed.get("archetype") or {},
             "region": region,
             "bbox": bbox,
             "time": seed.get("time"),
@@ -1597,11 +1752,19 @@ def run(evidence: list[dict], context: dict | None = None) -> dict:
     rationale = None
 
     if used_priors:
-        rationale = (
-            "Локализованных улик нет: гипотезы построены от региона, "
-            "сезона и контекста пользователя. Это стартовые зоны "
-            "проверки, а не отказ от вывода."
-        )
+        if used_geometry:
+            rationale = (
+                "Локализованных улик нет: гипотезы построены от региона "
+                "и контекста пользователя. Это априорные сектора проверки, "
+                "а не найденная точка."
+            )
+        else:
+            rationale = (
+                "Локализованных улик нет, но сформированы классы мест "
+                "для проверки: это архетипы кандидатов, а не найденные "
+                "точки. Каждый класс проверяется по историческим картам "
+                "уезда и спутнику."
+            )
 
     narrowed = any(item.get("narrowed") for item in selected)
     band_label = (
@@ -1610,14 +1773,10 @@ def run(evidence: list[dict], context: dict | None = None) -> dict:
     narrowing_note = None
 
     if not narrowed:
-        needs = sorted({
-            value
-            for item in selected
-            for value in (item.get("missing") or [])
-        })[:4]
         narrowing_note = (
-            "данных для сужения недостаточно, нужно: "
-            + (", ".join(needs) if needs else "км-столб, топоним или GPS")
+            "данных для сужения недостаточно; помогут крупный план "
+            "знака или километрового столба, панорама перекрёстка, "
+            "GPS-точка либо историческая карта с числом дворов"
         )
 
     return {

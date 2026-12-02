@@ -17,7 +17,7 @@ from datetime import date, datetime
 
 from app.config import DEFAULT_REGION
 from app.core.evidence.clustering import assign_clusters
-from app.services.species import bird_range, tree_range
+from app.services.weakCluesService.species import bird_range, tree_range
 
 
 TYPE_MAP = {
@@ -45,6 +45,9 @@ TYPE_MAP = {
     "transport": "transport",
     "units": "units",
     "repetition": "sign_text",
+    "road_shape": "road_profile",
+    "settlement_trace": "historical_remnant",
+    "flora": "tree_species",
 }
 
 ORTHOGONAL_GROUP = {
@@ -96,11 +99,6 @@ def build_context(profile: dict | None = None, duration: float = 0.0) -> dict:
     parsed = _parse_date(created_at)
     year = parsed.year if parsed else date.today().year
     region = profile.get("region") or DEFAULT_REGION
-    time_window = (
-        [parsed.isoformat(), parsed.isoformat()]
-        if parsed
-        else None
-    )
 
     return {
         "created_at": created_at,
@@ -109,7 +107,9 @@ def build_context(profile: dict | None = None, duration: float = 0.0) -> dict:
         "region": list(region) if isinstance(region, (list, tuple)) else region,
         "region_explicit": bool(profile.get("region")),
         "countries": profile.get("countries") or [],
-        "time_window": time_window,
+        # Дата файла — только верхняя граница окна съёмки, а не
+        # подтверждение сезона или места: видео может быть монтажом.
+        "time_window": None,
         "duration": float(duration or 0.0),
         # Необязательная плотность дорог по трём полосам региона:
         # используется fallback_priors, если OSM-выгрузка доступна.
@@ -320,9 +320,44 @@ def _implies(
             "notes": "геометрия дороги",
         })
 
+    elif kind == "road_shape":
+        implies.update({
+            "class": str(details.get("road_class") or "местная"),
+            "junction": bool(details.get("junction")),
+            "profile": str(details.get("profile") or ""),
+            "notes": (
+                f"форма дороги: {details.get('profile') or 'насыпь/выемка'}"
+                + (", примыкание" if details.get("junction") else "")
+            ),
+        })
+
+    elif kind == "settlement_trace":
+        implies.update({
+            "region": context.get("region"),
+            "site_type": str(details.get("site_type") or "clearing"),
+            "house_count": details.get("house_count"),
+            "notes": (
+                f"следы бывшего поселения: {details.get('site_type') or 'поляна'}"
+                + (
+                    f", {details['house_count']} дворов на старой карте"
+                    if details.get("house_count")
+                    else ""
+                )
+            ),
+        })
+
+    elif kind == "flora":
+        implies.update({
+            "species": str(details.get("species") or "birch_mixed"),
+            "region": context.get("region"),
+            "notes": f"порода леса: {details.get('species') or 'берёзово-смешанный'}",
+        })
+
     elif kind in ("visual_profile", "scene_profile"):
         profile = details.get("profile") or {}
-        season = profile.get("season") or context.get("season")
+        # Сезон даёт только сцена. Дата файла не подменяет сезон:
+        # иначе монтаж из разных съёмок получил бы ложное окно.
+        season = profile.get("season")
         implies.update({
             "region": context.get("region"),
             # Сезон даёт сцена, а не дата файла. Если сезон не
@@ -425,6 +460,25 @@ def _next_check(kind: str, details: dict, implies: dict) -> str:
         return (
             "сопоставить класс дороги с кандидатами "
             "по км-столбам и топонимам"
+        )
+
+    if kind == "road_shape":
+        return (
+            "сверить форму дороги (насыпь, выемка, примыкание) "
+            "со спутником и старой картой: совпадает ли трасса "
+            "с современной или прошла по краю бывшей улицы"
+        )
+
+    if kind == "settlement_trace":
+        return (
+            "найти на исторической карте деревню/урочище с этим числом "
+            "дворов у дороги с примыканием; сверить поляну на спутнике"
+        )
+
+    if kind == "flora":
+        return (
+            "уточнить породу леса по лесоустроительным материалам "
+            "и отбросить районы с иным типом растительности"
         )
 
     if kind in ("place_mention", "address"):

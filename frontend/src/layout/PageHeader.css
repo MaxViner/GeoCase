@@ -1,0 +1,30 @@
+.page-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+   
+}
+
+.page-header__left {
+    display: flex;
+    align-items: center;
+     
+}
+
+.page-header__nav {
+    display: flex;
+    gap: 16px;
+    align-items: center;
+}
+
+.page-header__nav a {
+    text-decoration: none;
+    color: inherit;
+    font-weight: 500;
+}
+
+.site-logo__image {
+    display: block;
+    height: 80px;
+    width: auto;
+}

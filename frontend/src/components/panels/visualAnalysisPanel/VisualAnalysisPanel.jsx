@@ -291,21 +291,38 @@ function GeoCluesTab({ job, result, onSeek }) {
         : [];
     const counts = result.counts || {};
     const firstSummary = summaries[0] || null;
+    const geoModels = result.geo_clue_models || {};
+    const detectorState = geoModels?.detector?.state;
+    const detectorError = result.detector_error
+        || geoModels?.detector?.error;
 
     if (!items.length) {
+        // «Не загружена» ≠ «недоступна»: модель грузится лениво,
+        // и до первого кадра она обязана быть не загружена.
+        const unavailable = detectorState === "failed_fatal"
+            || detectorState === "disabled";
+        const retrying = detectorState === "failed_transient"
+            || detectorState === "retry_scheduled";
+
         return (
             <div className="insight-block">
                 <p className="muted">
-                    {result.detector_available === false
+                    {unavailable
                         ? `Детектор гео-улик недоступен: ${
-                            result.detector_error
-                            || "модель не загружена"
+                            detectorError || "модели не установлены"
                         }.`
-                        : "Гео-улики не найдены."}
+                        : retrying
+                            ? `Детектор гео-улик пока не загружен (${
+                                detectorError || "временный сбой"
+                            }); повторная попытка через ${
+                                geoModels?.detector
+                                    ?.retry_in_seconds ?? "несколько"
+                            } с.`
+                            : "Гео-улики не найдены."}
                 </p>
 
-                {result.detector_error && result.detector_available !== false && (
-                    <p className="muted">{result.detector_error}</p>
+                {detectorError && !unavailable && !retrying && (
+                    <p className="muted">{detectorError}</p>
                 )}
             </div>
         );

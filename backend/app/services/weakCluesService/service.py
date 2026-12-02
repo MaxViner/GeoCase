@@ -14,6 +14,7 @@ from app.services.weakCluesService import (
     birdnet,
     infrastructure,
     phenology,
+    site_clues,
 )
 
 
@@ -48,6 +49,7 @@ def collect_weak_clues(
     clues.extend(_km_post_clues(visual, duration))
     clues.extend(_road_noise_clues(audio, duration))
     clues.extend(_sun_clues(visual, duration))
+    clues.extend(_site_clues(visual, duration))
 
     return [
         item
@@ -238,6 +240,23 @@ def _sun_clues(
             "origin": "sun",
         },
     }]
+
+
+def _site_clues(
+    visual: dict,
+    duration: float,
+) -> list[dict]:
+    """Следы поселения, форма дороги и порода леса из гео-улик.
+
+    Работает только на сводке unique_geo_clues: новые классы из
+    dictionary.py (насыпь, примыкание, валуны, заросшая площадка,
+    берёзово-смешанный лес) не должны появляться из воздуха.
+    """
+
+    return site_clues.clues_from_geo(
+        visual.get("unique_geo_clues") or [],
+        duration,
+    )
 
 
 def aggregate(

@@ -11,7 +11,6 @@ runs/<run_id>/location_evidence.json, а в result["artifact"]
 """
 
 import json
-import re
 from collections import Counter
 
 from app.config import ASR_UNCERTAIN_FACTOR, UNVERIFIED_CLUE_FACTOR
@@ -23,6 +22,7 @@ from app.services.geoInspectService.geo import (
     summarize,
 )
 from app.services.geoInspectService.place_validation import NominatimValidator
+from app.services.geoInspectService.geo_claims import claim_evidence
 from app.core.evidence.contract import enrich_evidence
 from app.services.weakCluesService import collect_weak_clues
 from app.utils.observations import observation
@@ -91,6 +91,7 @@ def extract_location_evidence(
     progress(65, "Добавляю слабые улики: фенология, птицы, столбы")
 
     evidence.extend(collect_weak_clues(stages, duration))
+    evidence.extend(claim_evidence(stages, duration))
 
     evidence = _merge(evidence)
     evidence = _limit(evidence)
@@ -105,6 +106,7 @@ def extract_location_evidence(
         profile,
         duration,
         resolve_network=True,
+        stages=stages,
     )
     dossier["rejected_sounds"] = rejected_sounds
 
@@ -427,18 +429,16 @@ def _metadata_context(
     created_at = result.get("created_at")
 
     if created_at:
-        season = _season_from_date(created_at)
-
-        text = f"Дата создания файла: {created_at}"
-
-        if season:
-            text += f"; сезон: {season}"
-
+        # Дата файла — только служебная метка. Она не подтверждает
+        # сезон или место: видео может быть нарезкой из разных съёмок.
         evidence.append({
             "kind": "created_at",
-            "label": "Дата и сезон съёмки",
-            "text": text,
-            "confidence": 0.5,
+            "label": "Дата создания файла (не подтверждение места)",
+            "text": (
+                f"Дата создания файла: {created_at}; "
+                "это метаданные, а не подтверждение сезона или места"
+            ),
+            "confidence": 0.2,
             "country_hints": {},
             "start": 0.0,
             "end": duration,
@@ -446,7 +446,7 @@ def _metadata_context(
             "frame_artifact": None,
             "details": {
                 "created_at": created_at,
-                "season": season,
+                "season": None,
             },
         })
 
@@ -919,9 +919,8 @@ def _profile(stages: dict) -> dict:
         },
         "device": metadata.get("device"),
         "created_at": metadata.get("created_at"),
-        "season": _season_from_date(
-            metadata.get("created_at")
-        ),
+        # Сезон — только по сцене, а не по дате файла.
+        "season": visual.get("season"),
     }
 
 
@@ -976,35 +975,3 @@ def _build_observations(
     return observations
 
 
-def _season_from_date(value) -> str | None:
-    text = str(value or "")
-
-    match = re.search(
-        r"(?<!\d)(\d{4})[-:.](\d{1,2})[-:.](\d{1,2})",
-        text,
-    )
-
-    if match:
-        month = int(match.group(2))
-
-    else:
-        match = re.search(
-            r"(\d{1,2})[-:.](\d{1,2})[-:.](\d{4})",
-            text,
-        )
-
-        if not match:
-            return None
-
-        month = int(match.group(2))
-
-    if month in (12, 1, 2):
-        return "зима (северное полушарие)"
-
-    if month in (3, 4, 5):
-        return "весна (северное полушарие)"
-
-    if month in (6, 7, 8):
-        return "лето (северное полушарие)"
-
-    return "осень (северное полушарие)"

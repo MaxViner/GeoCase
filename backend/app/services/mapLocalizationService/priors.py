@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 from app.config import (
+    COUNTRY_BBOX,
     DEFAULT_REGION,
     KM_POST_MATCH_RADIUS_KM,
     MAX_LATITUDE_BANDS,
@@ -95,7 +96,7 @@ def _build_frame(values: dict) -> list[float] | None:
                 latitude, longitude, radius_km or 0.5
             )
 
-    # 4. Полоса широт (объединение) → рамка по всей долготе.
+    # 4. Полоса широт (объединение) → рамка по долготе априора.
     band = values.get("latitude_band")
 
     if isinstance(band, (list, tuple)) and len(band) >= 2:
@@ -103,10 +104,34 @@ def _build_frame(values: dict) -> list[float] | None:
         lat_max = number(band[1])
 
         if lat_min is not None and lat_max is not None:
-            return [-180.0, lat_min, 180.0, lat_max]
+            west, east = _longitude_span(values)
+            return [west, lat_min, east, lat_max]
 
     # 5. Априор DEFAULT_REGION.
     return list(DEFAULT_REGION)
+
+
+def _longitude_span(values: dict) -> tuple[float, float]:
+    """Долготная рамка для широтной полосы.
+
+    Полоса сама по себе долготу не знает, но разворачивать её на
+    [-180, 180] нельзя: площадь такой области сравнима с площадью
+    Земли, и метрика «насколько сузили поиск» становится фиктивной.
+    Берём рамку определённой страны, иначе — априорного региона.
+    """
+
+    code = str(
+        (values.get("country") or {}).get("code") or ""
+    ).upper()
+    box = COUNTRY_BBOX.get(code)
+
+    if box:
+        return (
+            number(box.get("lon_min"), DEFAULT_REGION[2]),
+            number(box.get("lon_max"), DEFAULT_REGION[3]),
+        )
+
+    return (DEFAULT_REGION[2], DEFAULT_REGION[3])
 
 
 def _build_bands(values: dict, frame: list[float] | None) -> list[dict]:

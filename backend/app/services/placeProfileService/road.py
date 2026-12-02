@@ -30,6 +30,7 @@ BEND_LABELS = {
     "left": "поворот влево",
     "right": "поворот вправо",
     "straight": "похоже на прямую дорогу",
+    "across": "дорога поперёк кадра",
     "uncertain": "неоднозначная геометрия дороги",
 }
 BEND_CLASSES = {label: code for code, label in BEND_LABELS.items()}
@@ -107,17 +108,23 @@ def extract_road(
                 if item.get("label") in ROAD_SEMANTIC_LABELS
             )
 
-            if evidence is not None and evidence < SEMANTIC_ROAD_MIN_PERCENT:
-                rejected_without_road += 1
-                continue
+            semantic_weak = (
+                evidence is not None
+                and evidence < SEMANTIC_ROAD_MIN_PERCENT
+            )
 
+            if semantic_weak:
+                rejected_without_road += 1
+
+            # Пиксельная проверка нужна и при слабой семантике: дорога
+            # может пересекать кадр поперёк и не попасть в класс road.
             geometry = analyse_road(image)
 
             if geometry is None:
                 rejected_weak += 1
                 continue
 
-            if evidence is None:
+            if evidence is None or semantic_weak:
                 cached_metrics = visual_frames.get(tick, {}).get("metrics")
                 metrics = cached_metrics or _quick_metrics(frame["path"])
 
@@ -125,9 +132,14 @@ def extract_road(
                     rejected_weak += 1
                     continue
 
-            geometry["evidence_source"] = (
-                "heuristic" if evidence is None else "segformer"
-            )
+            if evidence is not None and not semantic_weak:
+                source = "segformer"
+            elif geometry.get("method") == "horizontal":
+                source = "heuristic-horizontal"
+            else:
+                source = "heuristic"
+
+            geometry["evidence_source"] = source
             geometry["semantic_road_percent"] = (
                 None if evidence is None else round(evidence, 2)
             )
@@ -203,7 +215,23 @@ def extract_road(
 
 
 def analyse_road(image) -> dict | None:
-    """Оценить геометрию дороги на одном кадре."""
+    """Оценить геометрию дороги на одном кадре.
+
+    Сначала ищется перспективный коридор с двумя сходящимися
+    границами. Если его нет, проверяется горизонтальная полоса
+    асфальта/плотного грунта — дорога может пересекать кадр поперёк.
+    """
+
+    geometry = _analyse_corridor_road(image)
+
+    if geometry is not None:
+        return geometry
+
+    return _analyse_horizontal_road(image)
+
+
+def _analyse_corridor_road(image) -> dict | None:
+    """Перспективный коридор: две сходящиеся границы и разметка."""
 
     height, width = image.shape[:2]
 
@@ -300,6 +328,7 @@ def analyse_road(image) -> dict | None:
     )
 
     return {
+        "method": "corridor",
         "direction": direction,
         "image_geometry": image_geometry,
         "curvature": round(curvature, 8),
@@ -314,6 +343,151 @@ def analyse_road(image) -> dict | None:
             if vanishing is not None
             else None
         ),
+        "markings": markings,
+        "confidence": round(float(confidence), 2),
+    }
+
+
+def _analyse_horizontal_road(image) -> dict | None:
+    """Найти дорогу, пересекающую кадр горизонтальной полосой.
+
+    Перспективный коридор здесь не работает: у поперечной дороги нет
+    двух сходящихся границ. Поэтому ищем широкую ровную полосу
+    асфальта/плотного грунта в нижней части кадра и проверяем, что она
+    занимает заметную долю ширины.
+    """
+
+    height, width = image.shape[:2]
+
+    if height < 40 or width < 40:
+        return None
+
+    hsv = cv2.cvtColor(image, cv2.COLOR_BGR2HSV)
+    hue, saturation, value = cv2.split(hsv)
+
+    # Асфальт и плотный грунт: низкая насыщенность, средняя яркость.
+    mask = (
+        (saturation < 58)
+        & (value > 48)
+        & (value < 198)
+    )
+
+    # Верх кадра — небо, крыши и кроны; дорогу ищем ниже.
+    mask[: int(height * 0.32), :] = False
+
+    row_share = mask.mean(axis=1)
+    kernel = np.ones(5, dtype=np.float32) / 5.0
+    smoothed = np.convolve(row_share, kernel, mode="same")
+
+    threshold = max(
+        0.32,
+        float(np.percentile(smoothed, 70)) * 0.9,
+    )
+    candidate_rows = np.where(smoothed >= threshold)[0]
+
+    if len(candidate_rows) < max(4, int(height * 0.05)):
+        return None
+
+    # Самая длинная непрерывная полоса.
+    runs = []
+    start = previous = int(candidate_rows[0])
+
+    for row in candidate_rows[1:]:
+        row = int(row)
+
+        if row - previous > 1:
+            runs.append((start, previous))
+            start = row
+
+        previous = row
+
+    runs.append((start, previous))
+    band_top, band_bottom = max(runs, key=lambda run: run[1] - run[0])
+    band_height = band_bottom - band_top + 1
+
+    if band_height < height * 0.06:
+        return None
+
+    coverage = float(mask[band_top:band_bottom + 1, :].mean())
+
+    if coverage < 0.42:
+        return None
+
+    band_hsv = hsv[band_top:band_bottom + 1, :, :]
+    band_sat = band_hsv[:, :, 1]
+    band_val = band_hsv[:, :, 2]
+    band_hue = band_hsv[:, :, 0]
+    total = max(1, band_sat.size)
+
+    markings = {
+        "white": round(
+            float((
+                (band_sat < 42)
+                & (band_val > 178)
+            ).sum()) / total * 100,
+            2,
+        ),
+        "yellow": round(
+            float((
+                (band_hue >= 15)
+                & (band_hue <= 40)
+                & (band_sat > 80)
+                & (band_val > 120)
+            ).sum()) / total * 100,
+            2,
+        ),
+    }
+
+    # Зелень внутри полосы снижает уверенность: это может быть поле,
+    # а не дорога.
+    band_green = float((
+        (band_hue >= 35)
+        & (band_hue <= 95)
+        & (band_sat > 55)
+        & (band_val > 45)
+    ).mean())
+
+    if band_green > 0.35:
+        return None
+
+    confidence = min(
+        0.8,
+        0.3 + coverage * 0.45 + (0.08 if markings["white"] > 1 else 0.0),
+    )
+
+    rows = []
+
+    for fraction in (0.0, 0.25, 0.5, 0.75, 1.0):
+        y = band_top + (band_bottom - band_top) * fraction
+        rows.append({
+            "y": round(y / height, 4),
+            "left_x": 0.0,
+            "right_x": 1.0,
+            "center_x": 0.5,
+        })
+
+    return {
+        "method": "horizontal",
+        "direction": BEND_LABELS["across"],
+        "image_geometry": {
+            "space": "image_normalized_top_left",
+            "rows": rows,
+            "bend_class": "across",
+            "edge_chord_offsets": [0.0, 0.0],
+            "band": {
+                "top": round(band_top / height, 4),
+                "bottom": round(band_bottom / height, 4),
+                "coverage": round(coverage, 3),
+            },
+        },
+        "curvature": 0.0,
+        "left_curve": 0.0,
+        "right_curve": 0.0,
+        "left_lines": 0,
+        "right_lines": 0,
+        "width_ratio": 1.0,
+        "width_label": "дорога пересекает кадр поперёк",
+        "vanishing_ratio": None,
         "markings": markings,
         "confidence": round(float(confidence), 2),
     }
@@ -1013,6 +1187,26 @@ def _heuristic_road_ok(
     if not metrics:
         return False
 
+    asphalt = float(metrics.get("asphalt") or 0)
+    gray_lower = float(metrics.get("gray_lower") or 0)
+    smooth_lower = float(metrics.get("smooth_lower") or 0)
+    vegetation = float(metrics.get("vegetation") or 0)
+
+    # Поперечная дорога не даёт линии схода и разметки в центре:
+    # проверяем ровную серую полосу и низкую зелень.
+    if geometry.get("method") == "horizontal":
+        if vegetation > 45:
+            return False
+
+        if float(geometry.get("confidence") or 0) < 0.45:
+            return False
+
+        return (
+            asphalt >= 12.0
+            and gray_lower >= 18.0
+            and smooth_lower >= 18.0
+        )
+
     markings = geometry.get("markings") or {}
 
     marking_share = (
@@ -1028,11 +1222,6 @@ def _heuristic_road_ok(
 
     if float(geometry.get("confidence") or 0) < 0.6:
         return False
-
-    asphalt = float(metrics.get("asphalt") or 0)
-    gray_lower = float(metrics.get("gray_lower") or 0)
-    smooth_lower = float(metrics.get("smooth_lower") or 0)
-    vegetation = float(metrics.get("vegetation") or 0)
 
     if vegetation > 35:
         return False
@@ -1098,6 +1287,7 @@ def _build_observations(
         source_names = {
             "segformer": "семантическая маска",
             "heuristic": "визуальная проверка",
+            "heuristic-horizontal": "поперечная полоса по пикселям",
         }
 
         text += " Основание: " + ", ".join(

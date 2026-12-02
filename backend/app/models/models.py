@@ -122,6 +122,7 @@ class Observation(BaseModel):
         "audio_event",
         "audio_profile",
         "audio_road",
+        "audio_bird",
         "structure",
         "reappearance",
         "scene_objects",
@@ -138,6 +139,7 @@ class Observation(BaseModel):
         "place_profile",
         "location_prompt",
         "map_localization",
+        "map_area",
         "odometry",
         "bev",
     ]

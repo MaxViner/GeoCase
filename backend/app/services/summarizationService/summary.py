@@ -9,6 +9,10 @@ storage принимается для единообразия сигнатур 
 (как в location и structure) и в теле не используется.
 """
 
+from __future__ import annotations
+
+from collections import Counter
+
 from app.storage import StorageService
 from app.services import text_sources
 from app.services.audioService.text import (
@@ -56,11 +60,17 @@ def extract_summary(
     segments = _speech_segments(stages)
     ocr_text = _ocr_text(stages)
     objects = _objects(stages)
+    location_clues = _location_clues(stages)
+    analytical_report = _analytical_report(
+        stages,
+        location_clues,
+        objects,
+    )
 
-    if not segments and not ocr_text:
+    if not segments and not ocr_text and not location_clues:
         raise SkipStage(
             "Нет текста для конспекта: речь и надписи "
-            "не распознаны."
+            "не распознаны, визуальных улик тоже нет."
         )
 
     transcript = " ".join(
@@ -95,13 +105,22 @@ def extract_summary(
         objects,
     )
 
+    if not overview:
+        overview = _report_overview(analytical_report)
+
     progress(100, "Конспект готов")
 
     observation_item = observation(
         source="summary",
         start=0.0,
         end=max(
-            [item["end"] for item in segments] or [0.0]
+            [item["end"] for item in segments]
+            + [
+                float(clue.get("timestamps")[-1])
+                for clue in location_clues
+                if clue.get("timestamps")
+            ]
+            or [0.0]
         ),
         text=overview or "Конспект сформирован.",
         extractor="rule-based-summary",
@@ -110,6 +129,8 @@ def extract_summary(
             "theses": theses,
             "conclusions": conclusions,
             "object_topics": objects[:8],
+            "location_clues": location_clues,
+            "analytical_report": analytical_report,
             "segment_count": len(segments),
             "method": "частотный отбор предложений",
         },
@@ -121,11 +142,14 @@ def extract_summary(
         "theses": theses,
         "conclusions": conclusions,
         "object_topics": objects[:8],
+        "location_clues": location_clues,
+        "analytical_report": analytical_report,
         "segment_count": len(segments),
         "observations": [observation_item],
         "note": (
             "Конспект извлекательный: это самые характерные "
-            "фразы и темы, а не пересказ языковой модели."
+            "фразы, темы и визуальные улики, а не пересказ "
+            "языковой модели."
         ),
     }
 
@@ -173,6 +197,380 @@ def _objects(stages: dict) -> list[dict]:
         for item in objects[:10]
         if isinstance(item, dict)
     ]
+
+
+def _location_clues(stages: dict) -> list[dict]:
+    """Собрать все локационные улики для Конспекта и отчёта.
+
+    Источники: гео-улики кадров (включая синтетические дорогу и
+    остатки строения), фенология, профиль растительности и геометрия
+    дороги. Возвращаются агрегированные записи с таймкодами.
+    """
+
+    visual = stages.get("visual_analysis", {}).get("result") or {}
+    collected: dict[tuple, dict] = {}
+
+    def add(
+        *,
+        kind: str,
+        label: str,
+        label_ru: str,
+        description: str,
+        confidence: float,
+        priority: str,
+        source: str,
+        timestamps: list,
+    ) -> None:
+        key = (label, kind)
+        entry = collected.get(key)
+
+        if entry is None:
+            entry = {
+                "kind": kind,
+                "label": label,
+                "label_ru": label_ru,
+                "type": kind,
+                "match_priority": priority,
+                "confidence": round(float(confidence), 3),
+                "description": description,
+                "source": source,
+                "timestamps": [],
+            }
+            collected[key] = entry
+        else:
+            entry["confidence"] = round(
+                max(entry["confidence"], float(confidence)),
+                3,
+            )
+
+            if description and not entry["description"]:
+                entry["description"] = description
+
+        for value in timestamps:
+            if value is None:
+                continue
+
+            moment = round(float(value), 3)
+
+            if moment not in entry["timestamps"]:
+                entry["timestamps"].append(moment)
+
+    for frame in visual.get("frames") or []:
+        timestamp = frame.get("timestamp")
+
+        for clue in frame.get("geo_clues") or []:
+            if not isinstance(clue, dict) or not clue.get("label"):
+                continue
+
+            add(
+                kind=clue.get("type") or "other",
+                label=clue["label"],
+                label_ru=clue.get("label_ru") or clue["label"],
+                description=clue.get("description") or "",
+                confidence=float(clue.get("confidence") or 0.0),
+                priority=clue.get("match_priority") or "low",
+                source=clue.get("source") or "detector",
+                timestamps=[timestamp],
+            )
+
+    phenology = visual.get("phenology") or {}
+    phenology_clue = phenology.get("clue")
+
+    if phenology_clue:
+        add(
+            kind="phenology",
+            label="phenology",
+            label_ru="растительность и фенофаза",
+            description=phenology_clue.get("text") or "",
+            confidence=float(phenology_clue.get("confidence") or 0.0),
+            priority="low",
+            source="phenology",
+            timestamps=[phenology_clue.get("start")],
+        )
+    else:
+        profile = visual.get("profile") or {}
+        hints = list(profile.get("tree_hints") or [])
+        grass = profile.get("grass_color")
+
+        if hints or grass:
+            parts = []
+
+            if grass:
+                parts.append(grass)
+
+            if hints:
+                parts.append("деревья: " + ", ".join(hints))
+
+            add(
+                kind="vegetation",
+                label="vegetation",
+                label_ru="растительность",
+                description="; ".join(parts),
+                confidence=0.35,
+                priority="low",
+                source="profile",
+                timestamps=[],
+            )
+
+    place = stages.get("place_profile", {}).get("result") or {}
+    road = (place.get("road") or {}).get("summary") or {}
+
+    if (
+        road.get("detected_frames")
+        and not any(
+            "дорог" in str(entry.get("label_ru") or "").casefold()
+            for entry in collected.values()
+        )
+    ):
+        direction = (
+            road.get("direction")
+            or "направление не определено"
+        )
+        add(
+            kind="road",
+            label="road",
+            label_ru="дорога",
+            description=(
+                f"Дорога: {direction}; кадров с признаками "
+                f"{road.get('detected_frames')} из "
+                f"{road.get('sampled_frames')}."
+            ),
+            confidence=float(road.get("confidence") or 0.0),
+            priority="medium",
+            source="place_profile",
+            timestamps=[],
+        )
+
+    rank = {"high": 0, "medium": 1, "low": 2}
+
+    return sorted(
+        collected.values(),
+        key=lambda item: (
+            rank.get(item.get("match_priority"), 3),
+            -float(item.get("confidence") or 0.0),
+            item.get("label_ru") or "",
+        ),
+    )
+
+
+def _analytical_report(
+    stages: dict,
+    clues: list[dict],
+    objects: list[dict],
+) -> dict:
+    """Собрать аналитический отчёт поиска места из фактических улик."""
+
+    labels = {str(item.get("label") or "") for item in clues}
+    text = " ".join(
+        str(item.get("label_ru") or "") for item in clues
+    ).casefold()
+    text += " " + " ".join(
+        str(item.get("label") or "") for item in objects
+    ).casefold()
+
+    has_road = "road" in labels or "дорог" in text
+    has_ruin = (
+        "building_ruin" in labels
+        or "стен" in text
+        or "остат" in text
+    )
+    has_trees = "дерев" in text or "tree" in labels
+    has_grass = "трав" in text or "grass" in labels
+    has_rock = (
+        "камн" in text
+        or "земл" in text
+        or "rock" in labels
+    )
+    has_water = "вод" in text or "water" in labels
+    has_field = "поле" in text or "field" in labels
+    has_infra = "столб" in text or "забор" in text or "pole" in labels
+
+    visible = []
+
+    if has_road:
+        visible.append("дорога или плотное покрытие")
+
+    if has_ruin:
+        visible.append("остатки строения, стены или кладки")
+
+    if has_trees:
+        visible.append("деревья")
+
+    if has_grass:
+        visible.append("травяной покров")
+
+    if has_rock:
+        visible.append("камни и открытая земля")
+
+    if has_water:
+        visible.append("водоём или берег")
+
+    if has_field:
+        visible.append("поле или луг")
+
+    if has_infra:
+        visible.append("придорожная инфраструктура")
+
+    if not visible:
+        visible.append("выраженных ориентиров не найдено")
+
+    evidence = stages.get("location_evidence", {}).get("result") or {}
+    hypotheses = evidence.get("hypotheses") or []
+    cells = []
+    lat_values = []
+    lon_values = []
+
+    for item in hypotheses[:6]:
+        bbox = item.get("bbox") or {}
+        lat_min = bbox.get("lat_min")
+        lat_max = bbox.get("lat_max")
+        lon_min = bbox.get("lon_min")
+        lon_max = bbox.get("lon_max")
+
+        if lat_min is None or lat_max is None:
+            continue
+
+        lat_values.extend([float(lat_min), float(lat_max)])
+
+        if lon_min is not None and lon_max is not None:
+            lon_values.extend([float(lon_min), float(lon_max)])
+
+        cells.append({
+            "id": item.get("id") or item.get("rule_id"),
+            "statement": item.get("statement"),
+            "lat": [round(float(lat_min), 2), round(float(lat_max), 2)],
+            "lon": (
+                [round(float(lon_min), 2), round(float(lon_max), 2)]
+                if lon_min is not None and lon_max is not None
+                else None
+            ),
+        })
+
+    region = (
+        evidence.get("profile", {}).get("region")
+        or evidence.get("region")
+    )
+    area = {
+        "region": region,
+        "latitude": (
+            [round(min(lat_values), 2), round(max(lat_values), 2)]
+            if lat_values
+            else None
+        ),
+        "longitude": (
+            [round(min(lon_values), 2), round(max(lon_values), 2)]
+            if lon_values
+            else None
+        ),
+        "sectors": cells,
+        "note": (
+            "Это априорные зоны проверки, а не найденная точка: "
+            "точные координаты по кадрам не определяются."
+        ),
+    }
+
+    candidate_types = []
+
+    if has_ruin and has_road:
+        candidate_types = [
+            "исчезнувшая малодворная деревня у действующей дороги",
+            "заброшенное строение или фундамент у дороги",
+            "придорожная поляна с остатками застройки",
+        ]
+    elif has_ruin:
+        candidate_types = [
+            "заброшенное строение или фундамент",
+            "урочище или бывшая деревня без жилой застройки",
+        ]
+    elif has_road:
+        candidate_types = [
+            "деревня, хутор или придорожная застройка у дороги",
+            "придорожная поляна с хозяйственными следами",
+        ]
+    elif has_water:
+        candidate_types = [
+            "берег водоёма или пойма реки",
+            "сельское поселение у воды",
+        ]
+    else:
+        candidate_types = [
+            "сельский ландшафт или лесная опушка",
+            "урочище без выраженных построек",
+        ]
+
+    has_gps = (
+        any(item.get("hard_evidence") == "gps" for item in hypotheses)
+        or bool(evidence.get("coordinates"))
+    )
+
+    if has_gps:
+        verdict = (
+            "Есть прямая координатная улика. Проверьте её на карте и "
+            "сопоставьте с кадрами; остальные версии — резервные."
+        )
+    else:
+        verdict = (
+            "Точные координаты по этим кадрам не определяются: нет GPS, "
+            "читаемого адреса или уникального ориентира. Дата создания "
+            "файла не считается подтверждением места: видео может быть "
+            "нарезкой из разных съёмок."
+        )
+
+    verification = [
+        "Открыть исторические карты (Генштаб, Шуберт) и найти дорогу "
+        "и контур поселения в районе поиска.",
+        "Посчитать число дворов и построек на старой карте и сравнить "
+        "с видимыми остатками.",
+        "Проверить спутниковые снимки 2005–2010 годов: следы фундаментов, "
+        "сад, плодовые деревья, колеи и канавы.",
+        "Сопоставить направление дороги и примыканий с OSM и соседними "
+        "кадрами.",
+        "Проверить, нет ли жилой застройки в найденных кандидатах: "
+        "остатки должны быть заброшены.",
+    ]
+
+    helpful_data = [
+        "крупный план дорожного знака или километрового столба",
+        "панорама перекрёстка или развилки",
+        "общий план дороги с двух направлений",
+        "крупный план остатков строения, фундамента или кладки",
+        "историческая карта с числом дворов",
+        "GPS-трек, геометка или координаты в описании видео",
+    ]
+
+    return {
+        "verdict": verdict,
+        "visible_clues": visible,
+        "search_area": area,
+        "candidate_types": candidate_types,
+        "verification": verification,
+        "helpful_data": helpful_data,
+        "clue_count": len(clues),
+    }
+
+
+def _report_overview(report: dict) -> str:
+    """Короткий обзор, если речи и надписей нет."""
+
+    parts = [report.get("verdict") or ""]
+    visible = report.get("visible_clues") or []
+
+    if visible:
+        parts.append("Видно: " + ", ".join(visible) + ".")
+
+    area = report.get("search_area") or {}
+    latitude = area.get("latitude")
+    longitude = area.get("longitude")
+
+    if latitude:
+        area_text = f"{latitude[0]}–{latitude[1]}° с.ш."
+
+        if longitude:
+            area_text += f", {longitude[0]}–{longitude[1]}° в.д."
+
+        parts.append("Район поиска: " + area_text + ".")
+
+    return " ".join(part for part in parts if part)[:1200]
 
 
 def _conclusions(

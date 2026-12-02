@@ -1,0 +1,639 @@
+{
+  "job_id": "3461ada6a79a4d4392ec7f2989dae817",
+  "duration": 154.0,
+  "profile": {
+    "visual": {
+      "lighting": "дневной свет",
+      "weather": "умеренная облачность, не определено",
+      "season": "вегетация, вероятно лето",
+      "complexity": "высокая",
+      "landscape": [
+        "растительность",
+        "выраженные признаки не найдены"
+      ],
+      "palette": [
+        "тёмно-серый или тень 9%",
+        "зелёный 23%",
+        "зелёный 17%",
+        "светло-серый 7%",
+        "белый или снег 5%"
+      ],
+      "metrics": {
+        "brightness": 133.3,
+        "contrast": 45.1,
+        "saturation": 66.7,
+        "colorfulness": 41.0,
+        "warmth": 74.8,
+        "sky": 0.0,
+        "vegetation": 22.2,
+        "water": 0.0,
+        "snow": 2.3,
+        "gray": 10.9,
+        "asphalt": 5.1,
+        "sand": 28.4,
+        "shadow": 12.8,
+        "edge_density": 37.6,
+        "upper_texture": 43.2,
+        "lower_texture": 40.0,
+        "smooth_lower": 25.6,
+        "vertical_edges": 11.74,
+        "horizontal_edges": 11.34,
+        "horizon_ratio": 0.47
+      },
+      "sampled_frames": 17
+    },
+    "road": {
+      "road_detected": false,
+      "confidence": 0.0,
+      "detected_frames": 0,
+      "sampled_frames": 17,
+      "detection_ratio": 0.0,
+      "episode_count": 0
+    },
+    "audio": {
+      "mean_rms": 0.02341,
+      "peak_rms": 0.07036,
+      "silence_ratio": 0.149,
+      "loud_ratio": 0.0,
+      "mean_centroid_hz": 1837.5,
+      "environment": "смешанный звуковой фон",
+      "windows": 121
+    },
+    "scene": {
+      "method": "segformer",
+      "sampled_frames": 17,
+      "successful_frames": 17
+    },
+    "structure": {
+      "text_groups": 0,
+      "compared_frames": null
+    },
+    "device": null,
+    "created_at": "2026-11-25T12:23:00+00:00",
+    "season": "осень (северное полушарие)"
+  },
+  "evidence": [
+    {
+      "kind": "audio_profile",
+      "label": "Акустическая обстановка",
+      "text": "Фон: смешанный звуковой фон; тишина 15%",
+      "confidence": 0.2,
+      "country_hints": {},
+      "start": 0.0,
+      "end": 120.954288,
+      "artifact": null,
+      "frame_artifact": null,
+      "details": {
+        "environment": "смешанный звуковой фон",
+        "silence_ratio": 0.149,
+        "loud_ratio": 0.0
+      },
+      "occurrences": 1,
+      "type": "traffic_noise",
+      "cluster_id": "global",
+      "observed": "Фон: смешанный звуковой фон; тишина 15%",
+      "implies": {
+        "notes": "смешанный звуковой фон"
+      },
+      "weight": 0.2,
+      "orthogonal_group": "infra",
+      "next_check": "сверить улику с соседними кадрами и картой"
+    },
+    {
+      "kind": "created_at",
+      "label": "Дата и сезон съёмки",
+      "text": "Дата создания файла: 2026-11-25T12:23:00+00:00; сезон: осень (северное полушарие)",
+      "confidence": 0.5,
+      "country_hints": {},
+      "start": 0.0,
+      "end": 120.954288,
+      "artifact": null,
+      "frame_artifact": null,
+      "details": {
+        "created_at": "2026-11-25T12:23:00+00:00",
+        "season": "осень (северное полушарие)"
+      },
+      "occurrences": 1,
+      "type": "meta",
+      "cluster_id": "global",
+      "observed": "Дата создания файла: 2026-11-25T12:23:00+00:00; сезон: осень (северное полушарие)",
+      "implies": {
+        "region": [
+          56.0,
+          58.6
+        ],
+        "time": [
+          "2026-11-25",
+          "2026-11-25"
+        ],
+        "notes": "дата файла 2026-11-25T12:23:00+00:00"
+      },
+      "weight": 0.5,
+      "orthogonal_group": "meta",
+      "next_check": "проверить дату и устройство по метаданным"
+    },
+    {
+      "kind": "road_noise",
+      "label": "Дорожный шум",
+      "text": "Акустический класс дороги: местная дорога",
+      "confidence": 0.3,
+      "country_hints": {},
+      "start": 0.0,
+      "end": 120.954288,
+      "artifact": null,
+      "frame_artifact": null,
+      "details": {
+        "road_class": "местная дорога",
+        "mean_rms": 0.02341,
+        "loud_ratio": 0.0,
+        "mean_centroid_hz": 1837.5,
+        "origin": "road_noise"
+      },
+      "occurrences": 1,
+      "type": "traffic_noise",
+      "cluster_id": "global",
+      "observed": "Акустический класс дороги: местная дорога",
+      "implies": {
+        "class": "местная дорога",
+        "notes": "акустический класс: местная дорога"
+      },
+      "weight": 0.3,
+      "orthogonal_group": "infra",
+      "next_check": "сопоставить класс дороги с кандидатами по км-столбам и топонимам"
+    },
+    {
+      "kind": "scene_profile",
+      "label": "Визуальные объекты сцены",
+      "text": "В кадрах видны: деревья (11 кадр.), трава (10 кадр.), растения (9 кадр.), поле (9 кадр.), земля (4 кадр.), стена (2 кадр.), столб (1 кадр.), фонтан (1 кадр.)",
+      "confidence": 0.35,
+      "country_hints": {},
+      "start": 0.0,
+      "end": 120.954288,
+      "artifact": null,
+      "frame_artifact": null,
+      "details": {
+        "method": "segformer",
+        "objects": {
+          "деревья": 11,
+          "трава": 10,
+          "земля": 4,
+          "растения": 9,
+          "поле": 9,
+          "столб": 1,
+          "стена": 2,
+          "фонтан": 1,
+          "здание": 1
+        }
+      },
+      "occurrences": 1,
+      "type": "vegetation",
+      "cluster_id": "global",
+      "observed": "В кадрах видны: деревья (11 кадр.), трава (10 кадр.), растения (9 кадр.), поле (9 кадр.), земля (4 кадр.), стена (2 кадр.), столб (1 кадр.), фонтан (1 кадр.)",
+      "implies": {
+        "region": [
+          56.0,
+          58.6
+        ],
+        "time": [
+          "2026-09-01",
+          "2026-11-30"
+        ],
+        "notes": "сезон осень (северное полушарие); ландшафт "
+      },
+      "weight": 0.35,
+      "orthogonal_group": "season",
+      "next_check": "сопоставить ландшафт и сезон с кандидатами"
+    },
+    {
+      "kind": "sound_event",
+      "label": "Идентифицированный звук: тишина",
+      "text": "«тишина» — 23 участк., суммарно 22.08 с",
+      "confidence": 0.85,
+      "country_hints": {},
+      "start": 0.0,
+      "end": 120.954288,
+      "artifact": null,
+      "frame_artifact": null,
+      "details": {
+        "sound_kind": "Silence",
+        "importance": "низкая",
+        "intervals": [
+          [
+            5.76,
+            6.72
+          ],
+          [
+            29.28,
+            30.24
+          ],
+          [
+            49.44,
+            50.88
+          ],
+          [
+            51.84,
+            52.8
+          ],
+          [
+            56.16,
+            57.12
+          ]
+        ],
+        "duration_seconds": 22.08,
+        "origin": "audio_semantic"
+      },
+      "occurrences": 1,
+      "type": "sound",
+      "cluster_id": "global",
+      "observed": "«тишина» — 23 участк., суммарно 22.08 с",
+      "implies": {
+        "notes": "Silence"
+      },
+      "weight": 0.85,
+      "orthogonal_group": "audio",
+      "next_check": "сверить звук с ближайшими объектами: церковь, дорога, вода"
+    },
+    {
+      "kind": "temporal_conflict",
+      "label": "Конфликт даты и сезона",
+      "text": "Дата файла не попадает в фенологическое окно 2026-06-15…2026-08-20: дата создания файла ненадёжна.",
+      "confidence": 0.5,
+      "country_hints": {},
+      "start": 0.0,
+      "end": 120.954288,
+      "artifact": null,
+      "frame_artifact": null,
+      "details": {
+        "created_at": "2026-11-25T12:23:00+00:00",
+        "date_window": [
+          "2026-06-15",
+          "2026-08-20"
+        ],
+        "origin": "phenology"
+      },
+      "occurrences": 1,
+      "type": "meta",
+      "cluster_id": "global",
+      "observed": "Дата файла не попадает в фенологическое окно 2026-06-15…2026-08-20: дата создания файла ненадёжна.",
+      "implies": {},
+      "weight": 0.5,
+      "orthogonal_group": "meta",
+      "next_check": "проверить дату и устройство по метаданным"
+    },
+    {
+      "kind": "visual_profile",
+      "label": "Визуальный профиль места",
+      "text": "Визуальный профиль: дневной свет; умеренная облачность, не определено; вегетация, вероятно лето; ландшафт: растительность, выраженные признаки не найдены",
+      "confidence": 0.35,
+      "country_hints": {},
+      "start": 0.0,
+      "end": 120.954288,
+      "artifact": null,
+      "frame_artifact": null,
+      "details": {
+        "profile": {
+          "lighting": "дневной свет",
+          "weather": "умеренная облачность, не определено",
+          "season": "вегетация, вероятно лето",
+          "complexity": "высокая",
+          "landscape": [
+            "растительность",
+            "выраженные признаки не найдены"
+          ],
+          "palette": [
+            "тёмно-серый или тень 9%",
+            "зелёный 23%",
+            "зелёный 17%",
+            "светло-серый 7%",
+            "белый или снег 5%"
+          ],
+          "metrics": {
+            "brightness": 133.3,
+            "contrast": 45.1,
+            "saturation": 66.7,
+            "colorfulness": 41.0,
+            "warmth": 74.8,
+            "sky": 0.0,
+            "vegetation": 22.2,
+            "water": 0.0,
+            "snow": 2.3,
+            "gray": 10.9,
+            "asphalt": 5.1,
+            "sand": 28.4,
+            "shadow": 12.8,
+            "edge_density": 37.6,
+            "upper_texture": 43.2,
+            "lower_texture": 40.0,
+            "smooth_lower": 25.6,
+            "vertical_edges": 11.74,
+            "horizontal_edges": 11.34,
+            "horizon_ratio": 0.47
+          },
+          "sampled_frames": 17
+        }
+      },
+      "occurrences": 1,
+      "type": "vegetation",
+      "cluster_id": "global",
+      "observed": "Визуальный профиль: дневной свет; умеренная облачность, не определено; вегетация, вероятно лето; ландшафт: растительность, выраженные признаки не найдены",
+      "implies": {
+        "region": [
+          56.0,
+          58.6
+        ],
+        "time": [
+          "2026-06-01",
+          "2026-08-31"
+        ],
+        "notes": "сезон вегетация, вероятно лето; ландшафт растительность, выраженные признаки не найдены"
+      },
+      "weight": 0.35,
+      "orthogonal_group": "season",
+      "next_check": "сопоставить ландшафт и сезон с кандидатами"
+    },
+    {
+      "kind": "language",
+      "label": "Язык и письменность",
+      "text": "кириллица",
+      "confidence": 0.25,
+      "country_hints": {},
+      "details": {
+        "origin": "text",
+        "script": "cyrillic"
+      },
+      "start": 0.66,
+      "end": 118.49,
+      "artifact": "runs\\aa67708c36ae411381dc7322219b584c\\audio.wav",
+      "frame_artifact": null,
+      "origin_observation_id": "5ce0e1df5bdd48ecaaa680f08815f3fd",
+      "occurrences": 1,
+      "type": "language",
+      "cluster_id": "c1",
+      "observed": "кириллица",
+      "implies": {},
+      "weight": 0.25,
+      "orthogonal_group": "text",
+      "next_check": "сверить улику с соседними кадрами и картой"
+    },
+    {
+      "kind": "text",
+      "label": "Непроверенное упоминание места",
+      "text": "области Приехал",
+      "confidence": 0.225,
+      "country_hints": {},
+      "details": {
+        "origin": "speech",
+        "place": "области Приехал",
+        "validation": "unknown",
+        "rejected": true,
+        "rejected_text": "области Приехал",
+        "validation_note": "топоним не найден в справочнике, гипотеза R2 не строится"
+      },
+      "start": 0.66,
+      "end": 118.49,
+      "artifact": "runs\\aa67708c36ae411381dc7322219b584c\\audio.wav",
+      "frame_artifact": null,
+      "origin_observation_id": "5ce0e1df5bdd48ecaaa680f08815f3fd",
+      "occurrences": 1,
+      "type": "text",
+      "cluster_id": "c1",
+      "observed": "области Приехал",
+      "implies": {},
+      "weight": 0.225,
+      "orthogonal_group": "misc",
+      "next_check": "сверить улику с соседними кадрами и картой"
+    },
+    {
+      "kind": "text",
+      "label": "Непроверенное упоминание места",
+      "text": "Очередная заброшенная деревня в Тверской области",
+      "confidence": 0.2,
+      "country_hints": {},
+      "details": {
+        "origin": "speech",
+        "validation": "unknown",
+        "rejected": true,
+        "rejected_text": "Очередная заброшенная деревня в Тверской области",
+        "validation_note": "топоним не найден в справочнике, гипотеза R2 не строится"
+      },
+      "start": 0.66,
+      "end": 118.49,
+      "artifact": "runs\\aa67708c36ae411381dc7322219b584c\\audio.wav",
+      "frame_artifact": null,
+      "origin_observation_id": "5ce0e1df5bdd48ecaaa680f08815f3fd",
+      "occurrences": 1,
+      "type": "text",
+      "cluster_id": "c1",
+      "observed": "Очередная заброшенная деревня в Тверской области",
+      "implies": {},
+      "weight": 0.2,
+      "orthogonal_group": "misc",
+      "next_check": "сверить улику с соседними кадрами и картой"
+    },
+    {
+      "kind": "phenology",
+      "label": "Стадия вегетации",
+      "text": "Фенология: летняя вегетация; листва ≈69%, трава: трава высокая; окно даты 2026-06-15…2026-08-20; дата файла вне окна — возможен конфликт",
+      "confidence": 0.147,
+      "country_hints": {
+        "RU": 0.12
+      },
+      "start": 117.333,
+      "end": 117.333,
+      "artifact": null,
+      "frame_artifact": null,
+      "details": {
+        "phase": "summer",
+        "phase_label": "летняя вегетация",
+        "leaf_pct": 69,
+        "grass_h_cm": null,
+        "grass_grade": "high",
+        "grass_label": "трава высокая",
+        "conflicts": [],
+        "notes": null,
+        "date_window": [
+          "2026-06-15",
+          "2026-08-20"
+        ],
+        "latitude_band": null,
+        "date_conflict": true,
+        "origin": "phenology"
+      },
+      "occurrences": 1,
+      "type": "phenology",
+      "cluster_id": "c1",
+      "observed": "Фенология: летняя вегетация; листва ≈69%, трава: трава высокая; окно даты 2026-06-15…2026-08-20; дата файла вне окна — возможен конфликт",
+      "implies": {
+        "phase": "summer",
+        "leaf_pct": 69,
+        "time": [
+          "2026-06-15",
+          "2026-08-20"
+        ],
+        "notes": "фаза summer, листва ≈69%"
+      },
+      "weight": 0.147,
+      "orthogonal_group": "season",
+      "next_check": "сверить 2026-06-15…2026-08-20 с датой файла и фенотаблицей ЦФО"
+    }
+  ],
+  "stages": {
+    "speech": {
+      "status": "completed",
+      "result": {
+        "segments": [
+          {
+            "start": 0.66,
+            "end": 5.56,
+            "text": "Всем привет! Очередная заброшенная деревня в Тверской области",
+            "uncertain": false
+          },
+          {
+            "start": 7.72,
+            "end": 15.62,
+            "text": "Приехал покопать, здесь дом стоял, вот здесь дом стоял, там еще почти остался дом, но",
+            "uncertain": false
+          },
+          {
+            "start": 18.72,
+            "end": 24.92,
+            "text": "12 домов здесь на царской карте было, там на той стороне развал стоит",
+            "uncertain": false
+          },
+          {
+            "start": 30.3,
+            "end": 34.95,
+            "text": "Вот 12 домов на старой карте зашел, мусору",
+            "uncertain": false
+          },
+          {
+            "start": 86.48,
+            "end": 92.24,
+            "text": "так что посмотрим, потом там к дому подойдем, посмотрим, что там, может металл какой есть, заберем",
+            "uncertain": false
+          },
+          {
+            "start": 100.53,
+            "end": 102.51,
+            "text": "май у нас на дворе",
+            "uncertain": false
+          }
+        ]
+      }
+    },
+    "visual_analysis": {
+      "status": "completed",
+      "result": {
+        "unique_geo_clues": [
+          {
+            "label": "bridge abutment",
+            "label_ru": "Устой моста",
+            "type": "bridge",
+            "max_confidence": 0.409,
+            "frame_count": 2
+          },
+          {
+            "label": "unique rock formation",
+            "label_ru": "Необычное скальное образование",
+            "type": "natural_landmark",
+            "max_confidence": 0.396,
+            "frame_count": 2
+          },
+          {
+            "label": "old wooden house with mezzanine",
+            "label_ru": "Старый деревянный дом с мезонином",
+            "type": "building_ruin",
+            "max_confidence": 0.387,
+            "frame_count": 1
+          },
+          {
+            "label": "overgrown ditch",
+            "label_ru": "Зарастающая канава",
+            "type": "terrain_trace",
+            "max_confidence": 0.416,
+            "frame_count": 5
+          },
+          {
+            "label": "culvert",
+            "label_ru": "Водопропускная труба",
+            "type": "infrastructure",
+            "max_confidence": 0.447,
+            "frame_count": 3
+          },
+          {
+            "label": "guardrail",
+            "label_ru": "Дорожное ограждение",
+            "type": "infrastructure",
+            "max_confidence": 0.43,
+            "frame_count": 2
+          },
+          {
+            "label": "old stone path",
+            "label_ru": "Старая каменная дорожка",
+            "type": "terrain_trace",
+            "max_confidence": 0.36,
+            "frame_count": 1
+          },
+          {
+            "label": "collapsed fence post",
+            "label_ru": "Упавший столб ограды",
+            "type": "infrastructure",
+            "max_confidence": 0.432,
+            "frame_count": 4
+          },
+          {
+            "label": "metal utility pole",
+            "label_ru": "Металлическая опора ЛЭП",
+            "type": "infrastructure",
+            "max_confidence": 0.361,
+            "frame_count": 1
+          }
+        ],
+        "profile": {
+          "lighting": "дневной свет",
+          "weather": "умеренная облачность, не определено",
+          "season": "вегетация, вероятно лето",
+          "complexity": "высокая",
+          "landscape": [
+            "растительность",
+            "выраженные признаки не найдены"
+          ],
+          "palette": [
+            "тёмно-серый или тень 9%",
+            "зелёный 23%",
+            "зелёный 17%",
+            "светло-серый 7%",
+            "белый или снег 5%"
+          ],
+          "metrics": {
+            "brightness": 133.3,
+            "contrast": 45.1,
+            "saturation": 66.7,
+            "colorfulness": 41.0,
+            "warmth": 74.8,
+            "sky": 0.0,
+            "vegetation": 22.2,
+            "water": 0.0,
+            "snow": 2.3,
+            "gray": 10.9,
+            "asphalt": 5.1,
+            "sand": 28.4,
+            "shadow": 12.8,
+            "edge_density": 37.6,
+            "upper_texture": 43.2,
+            "lower_texture": 40.0,
+            "smooth_lower": 25.6,
+            "vertical_edges": 11.74,
+            "horizontal_edges": 11.34,
+            "horizon_ratio": 0.47
+          },
+          "sampled_frames": 17
+        }
+      }
+    },
+    "audio": {
+      "status": "completed",
+      "result": {}
+    }
+  }
+}

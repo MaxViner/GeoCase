@@ -40,6 +40,7 @@ from app.services.mediaService.frames import (
 from app.services.visualAnalysisService import (
     detection,
     faces,
+    location_clues,
     segmentation,
     text,
 )
@@ -257,6 +258,11 @@ def extract_visual_analysis(
         )
         frame["objects"] = objects
         frame["segments"] = objects
+
+    # SegFormer и цветовые метрики дают дорогу и остатки строения даже
+    # без тяжёлого детектора. Синтетические улики идут в тот же формат,
+    # поэтому их видят BEV, Конспект и аналитический отчёт.
+    location_clues.merge_into_frames(analyzed)
 
     timings["segmentation"] = _elapsed_ms(started)
 

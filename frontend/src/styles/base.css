@@ -8,22 +8,22 @@
 
     --bg: #101114;
     --bg-soft: #16181c;
-    --paper: #1b1e23;
+    --paper: #000000;
     --paper-strong: #21252b;
     --line: rgba(255, 255, 255, 0.09);
     --line-strong: rgba(255, 255, 255, 0.16);
 
-    --text: #f4f6f8;
-    --text-secondary: #b8bfc7;
-    --muted: #8b939c;
+    --text: #ffffff;
+    --text-secondary: #ffffff;
+    --muted: #fcd596;
 
-    --accent: #3d4dff;
-    --accent-strong: #5ce9ff;
+    --accent: #ffb53d;
+    --accent-strong: #e1ff00;
     --accent-soft: rgba(255, 138, 61, 0.14);
-    --accent-border: rgba(255, 0, 255, 0.42);
+    --accent-border: gold;
 
-    --info: #4f8cff;
-    --info-soft: rgba(79, 140, 255, 0.14);
+    --info: #f2ff00;
+    --info-soft: rgba(255, 255, 0, 0.14);
     --info-border: rgba(79, 140, 255, 0.38);
 
     --success: #43c58a;
@@ -68,6 +68,13 @@ body {
             #0e1013 100%
         );
     background-attachment: fixed;
+    
+    background-image: url('/LOGO.jpg');
+    background-repeat: no-repeat;
+    background-position: top center;
+    background-size: 100% auto;
+    width: 100%;
+    height: auto;
 }
 
 

@@ -728,6 +728,7 @@ def summarize(
     duration: float = 0.0,
     *,
     resolve_network: bool = False,
+    stages: dict | None = None,
 ) -> dict:
     counts = Counter(item["kind"] for item in evidence)
 
@@ -868,6 +869,44 @@ def summarize(
 
     hypotheses_result["rejected_places"] = rejected_places
     hypotheses_result["unverified_places"] = unverified_places
+
+    # Аудит визуальных якорей: честный вердикт «точка или нет»,
+    # различие «не найдено» vs «не искали» и список того, что доснять.
+    from app.core.engine import anchors as anchors_layer
+    from app.core.engine import archetypes as archetypes_layer
+
+    visual_result = ((stages or {}).get("visual_analysis") or {}).get(
+        "result",
+    ) or {}
+    anchor_audit = anchors_layer.audit(
+        enriched,
+        {
+            "unique_geo_clues": visual_result.get("unique_geo_clues") or [],
+            "evidence_counts": dict(counts),
+        },
+        stages,
+    )
+    hypotheses_result["anchor_audit"] = anchor_audit
+
+    decisive = anchor_audit.get("decisive") or []
+
+    # При отсутствии решающих якорей досье дополняется архетипами-
+    # классами мест и приоритетами районов. Движок сам выдаёт
+    # архетипы только когда улик нет вовсе (used_priors); здесь
+    # добираем, когда улики есть, но решающего якоря нет (L0–L2).
+    if not decisive:
+        existing = {item.get("cluster_id") for item in hypotheses}
+        extra = archetypes_layer.as_hypotheses(
+            context, enriched, exclude=existing,
+        )
+        if extra:
+            hypotheses = hypotheses + extra
+            hypotheses_result["hypotheses"] = hypotheses
+
+        hypotheses_result["region_priorities"] = (
+            archetypes_layer.region_priority_note(context)
+        )
+
     summary = conclusions.render(hypotheses_result)
 
     return {
@@ -892,6 +931,8 @@ def summarize(
         "date_window": hypotheses_result.get("date_window"),
         "band": hypotheses_result.get("band"),
         "narrowing_note": hypotheses_result.get("narrowing_note"),
+        "anchor_audit": anchor_audit,
+        "region_priorities": hypotheses_result.get("region_priorities"),
         "conflicts": hypotheses_result.get("conflicts") or [],
         "summary": summary,
     }

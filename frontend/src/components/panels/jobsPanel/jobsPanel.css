@@ -18,11 +18,11 @@
 }
 
 .job-card:hover {
-    border-color: rgba(56, 189, 248, 0.55);
+    border-color: var(--acceint);
 }
 
 .job-card.is-selected {
-    border-color: #38bdf8;
+    border-color: var(--acceint);
     background: rgba(56, 189, 248, 0.08);
 }
 
@@ -62,18 +62,19 @@
 
 .job-status-running,
 .job-status-queued {
-    color: #082f49;
-    background: #7dd3fc;
+    color: #000000;
+    background: #ffe600;
 }
 
 .job-status-completed {
-    color: #052e16;
+    color: #ffcc00;
     background: #86efac;
 }
 
 .job-status-partial {
     color: #422006;
     background: #fde68a;
+    font-style:bold;
 }
 
 .job-status-failed {
@@ -106,7 +107,7 @@
 }
 
 .job-action:hover {
-    border-color: #38bdf8;
+    border-color: #ffc800;
 }
 
 .job-action-danger {
