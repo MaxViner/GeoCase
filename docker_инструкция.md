@@ -138,6 +138,24 @@ node_modules/
 
 Первый билд качает пакеты (пойдёт 10-20 мин). Повторные — из кэша, быстро.
 
+## ГОТОВЫЕ ОБРАЗЫ (GHCR)
+
+При push в `main` GitHub Actions собирает и публикует образы:
+
+- `ghcr.io/maxviner/teamwork_twer/backend:latest`
+- `ghcr.io/maxviner/teamwork_twer/frontend:latest`
+
+На другом железе Docker-сборка не нужна:
+
+    docker login ghcr.io -u <github-user> -p <token с read:packages>
+    docker compose -f docker-compose.prod.yml pull
+    docker compose -f docker-compose.prod.yml up -d
+
+Если пакеты в настройках GitHub сделаны публичными, `docker login` не нужен.
+Тяжёлые модели (torch/transformers/sahi) в опубликованный образ не входят;
+для полного визуального анализа соберите образ локально с `INSTALL_HEAVY=1`.
+
+
 ## ПОЧЕМУ ЧИСТИТЬ ЗАВИСИМОСТИ
 
 С torch + easyocr + transformers образ выходит 3-4 ГБ и качается часами.
