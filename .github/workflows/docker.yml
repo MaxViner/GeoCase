@@ -118,7 +118,9 @@ jobs:
 
       - name: Start frontend and check index
         run: |
-          docker run -d --name frontend-smoke -p 8080:80 ghcr.io/maxviner/teamwork_twer/frontend:latest
+          docker network create smoke-net
+          docker network connect --alias backend smoke-net backend-smoke
+          docker run -d --name frontend-smoke --network smoke-net -p 8080:80 ghcr.io/maxviner/teamwork_twer/frontend:latest
           for i in $(seq 1 15); do
             if curl -fsS http://localhost:8080/ | grep -q 'id="root"'; then
               echo "frontend index OK"
