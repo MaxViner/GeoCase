@@ -7,6 +7,7 @@ from app.api.endpoints.geo_research import router as geo_research_router
 from app.api.endpoints.ghost_map import router as ghost_map_router
 from app.api.endpoints.health import router as health_router
 from app.api.endpoints.jobs import router as job_router
+from app.api.endpoints.koda_flow import router as koda_flow_router
 from app.api.endpoints.map_search import router as map_search_router
 from app.api.endpoints.observations import router as observation_router
 from app.api.endpoints.options import router as option_router
@@ -26,6 +27,7 @@ __all__ = [
     "ghost_map_router",
     "health_router",
     "job_router",
+    "koda_flow_router",
     "map_search_router",
     "observation_router",
     "option_router",

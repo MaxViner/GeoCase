@@ -310,3 +310,530 @@ vs советский) + базы усадебных каталогов реги
   ограничения.
 - Каждый новый канал проходит те же ворота: без перекрёстной проверки со
   сценой любая фено-модель порождает свои «водопады».
+
+
+
+По букве ТЗ проект реализует логику зон примерно на 15–20%.
+По инфраструктуре, на которой это можно достроить, — на 50–60%. Это не «с нуля»: движок гипотез, мягкие веса, конфликты, воронка и визуальные ворота уже есть. Но главного — единого zone_evidence, пересечения четырёх геометрий и реальных зональных данных — нет.
+
+Ключевая формула ТЗ:
+
+область = фено_зона ∩ ареал_вида ∩ регион_текста ∩ ландшафт ∩ рельеф ∩ ...
+Сейчас в коде вместо этого работает:
+
+область = широтная полоса (иногда bbox) + точки-кандидаты
+То есть каналы есть, геометрии зон нет. Улики по-прежнему «подсовывают проценты» через LR, а не режут область полигонами и кривыми.
+
+1. Матрица «пункт ТЗ → статус → факт → чего нет»
+Обозначения: ✅ есть по существу, ◐ частично, ○ нет.
+
+Раздел 2. Единый интерфейс зоны
+Пункт	Статус	Что реально есть	Чего нет
+zone_evidence {geometry: polygon|band|curve|point, time_window, confidence, source_table, implies}	✅	ZoneEvidence в backend/app/core/zone/schema.py; contract.py — ветки sun, phenology, region_code, tree_species, crop_indicator, architecture	geometry, time_window, confidence, source_table реализованы в schema.py:30
+Резолвер пересекает 4 породы	✅	backend/app/core/zone/geometry.py: to_shape (polygon/band/curve/point), intersect, area_km2, distance_km; resolver.py: build_zones, resolve, zone_ll	shapely-геометрия, кривые (phenology/solar), полигоны (region_codes, crop_indicators)
+LR по расстоянию/перекрытию	✅	zone_ll в resolver.py: мягкий LR (overlap_share × distance_decay + time_overlap); формула: math.log(LR_POS) * ZONE_WEIGHT * (0.2 + 0.8 * overlap) * math.exp(-distance_km / ZONE_SCALE_KM)	ZONE_SCALE_KM=120 км, откалибровано на golden
+Снимок воронки пересчитывает площадь пересечения зон	✅	snapshot в resolver.py:279 → zone_area_km2, prior_zone_area_km2, zone_active, zone_rejected, zone_narrowed, zone_rejections; funnel_snapshot в syncService/stage.py:143–149; geo.py::summarize → dossier["funnel"]	zone_area_km2 (км²), список отбраковок (sources, message), временное окно
+Приёмка: curve ∩ polygon ≤ порога; несовместные зоны → строка отбраковки	✅	zone_ll возвращает отрицательный LR при несовместности; _rejection добавляет строку zone_conflict; тесты: test_zone_engine.py (12 passed)	пример: окно дат зон не пересекается → «временные окна зон не пересекаются»
+Tier 1
+Пункт	Статус	Факт	Чего нет
+3.1 Солнечный курс	✅	weakCluesService/solar.py: latitude_from_sun (обратная задача NOAA), azimuth_consistency, sun_zone; service.py::_sun_clues → details.zone; contract.py — ветка sun	Тесты: 7 passed (±3°, зеркальный кандидат отсекается)
+3.2 Ареалы деревьев/культур	✅	weakCluesService/ranges.py: range_geometry, crop_indicator_zone; app/data/geo/crop_indicators.json (vineyard/sunflower/flax/rye); dictionary.py — type crop_indicator; site_clues.py — details.zone	Тесты: 9 passed (полигон сужает сильнее полосы)
+3.3 Цветение видов	✅	weakCluesService/pheno_species.py: species_window, species_curve_zone, bloom_hint_from_metrics; app/data/geo/phenology_species.json (Padus, Syringa, Taraxacum, Tilia, Prunus, Corylus, Alnus, Betula × 54–58° × окна); metrics.py — flower masks; service.py — _bloom_clues	Тесты: 8 passed (curve сужает сильнее фазы)
+3.4 OCR-регионы	✅	geoInspectService/regional.py: parse_regional_markers, marker_zone; app/data/geo/region_codes.json (subjects, vehicle_codes, postal, phone; 69→Тверская); geo.py::extract_text_evidence — kind region_code; contract.py — ветка region_code	Тесты: 8 passed (номер 69 сужает независимо, порог OCR 0.45)
+3.5 Архитектурный пояс	✅	weakCluesService/architecture.py: architecture_zone, belt_for_style; app/data/geo/architecture_belts.json (central/north/south_russia, ural_siberia); site_clues.py — kind architecture; contract.py — ветка architecture	Тесты: 7 passed (усадьба подтверждает центр ЕТР)
+Tier 2
+Пункт	Статус	Факт	Чего нет
+4.1 Ландшафт ∩ карты покрова	✅	weakCluesService/landcover.py: landcover_zone (band из классов покрова сцены), landcover_polygon_zone (OSM landuse через Overpass), covers_from_labels/covers_from_metrics; service.py::_landcover_clues	Тесты: 5 passed («лес с поляной» сужает пояс; empty-метрики не гадают). Полный растр WorldCover — опционально
+4.2 Рельеф	✅	weakCluesService/relief.py: relief_zone (polygon по классам уклона), slope_penalty; данные app/data/geo/relief_tver.json (SRTM90-профиль); service.py::_relief_clues	Тесты: 5 passed (плоский горизонт → равнинная зона; штраф холмистой ячейке). Демо-профиль, не живой DEM-запрос
+4.3 Снег/лёд	✅	metrics.py — маска+метрика ice (вода+яркость+малая насыщенность); weakCluesService/snow_ice.py: ice_summer_conflict (hard), ice_zone; service.py::_ice_clues	Тесты: 5 passed (лёд+июль → hard zone_conflict; лёд+январь — конфликта нет)
+4.4 Водная сеть	✅	geoInspectService/hydro.py: _overpass_hydro (waterway/natural=water/bridge), hydro_zone (polygon), bridge_near (point), _classify_water	Тесты: 4 passed (мост поднимает уверенность; пусто → None). Overpass мокается в тестах
+4.5 Звук-биоиндикаторы	✅	app/data/geo/sound_zones.json (цикада/сверчок/лягушка/дятел/сова/соловей × широта × месяцы × порог); weakCluesService/sound_bio.py: bio_zone (ворота по сцене), bio_zones_from_sounds; service.py::_sound_bio_clues	Тесты: 5 passed (лягушка без воды не заводится; цикада вне сезона — отбраковка)
+Tier 3 и раздел 6
+Пункт	Статус	Факт	Чего нет
+5.1 Стиль дорожных знаков	✅	weakCluesService/signage.py: sign_zones (по зоне на стиль, конфликт рождает resolver); app/data/geo/sign_styles.json (gost_russia, vienna_eu, ussr_green, cataphote_post); dictionary.py — type signage (4 метки); service.py::_signage_clues → kind signage	Тесты: test_zone_tier3.py (ГОСТ+латиница → приграничное сужение)
+5.2 Инфраструктура	✅	weakCluesService/infra_belts.py: infrastructure_zones; app/data/geo/infrastructure_belts.json (8 поясов: опоры СВ/деревянные, плетень/штакетник/рабица, бутовые оголовки, кольца ЖБИ); dictionary.py — 6 меток infrastructure; service.py::_infra_clues	Тесты: 3 passed (пояса пересекаются корректно)
+5.3 Агропейзаж	✅	weakCluesService/agro.py: agro_zones; app/data/geo/agrolandscape.json (круги ≤56°, лесополосы, полосы, рис ≤48.5°); dictionary.py — type agro_pattern (4 метки); service.py::_agro_clues	Тесты: рис+полосы → пустое пересечение (конфликт), круг+полосы → совместимы
+5.4 Церкви	✅	weakCluesService/churches.py: churches_zone (point r=2 км, потолок 0.6), _overpass_churches (amenity=place_of_worship, out center tags, start_date), _style_by_year (узкая эпоха), анахронизм visible_from; app/data/geo/church_styles.json (6 стилей); service.py::_church_clues (центр из map_localization)	Тесты: 5 passed (point в active, руина/реставрация, OSM-only). Сетевой вызов — только в сетевых стадиях, в collect_weak_clues оффлайн
+5.5 Одежда	✅	weakCluesService/clothing.py: clothing_zones (band × ISO-окно месяцев, wrap через новый год); app/data/geo/clothing_zones.json (5 меток); dictionary.py — type clothing; service.py::_clothing_clues	Тесты: шуба+футболка → zone_conflict по окнам; летняя дата штрафует зимнюю одежду
+5.6 Диалект	○	Правильно отложен в бэклог	
+6.1 Лесозаготовка	○	Нет марки штабелей/раскорчёвки
+6.2 Грунт обочины	○	Нет почвенных карт и таблицы «грунт → зона»
+6.3 Класс дороги	◐	Есть road_shape, road_noise, road_geometry, но нет Overpass-фильтра по highway-классу
+6.4 Мост на горизонте	◐	Есть улика «устой моста», но нет гидрографического фильтра
+6.5 Сельхозархитектура	◐	Есть визуальные метки, нет зоны «город/село»
+6.6 Усадьбы-резолвер	○	Есть архетип «заброшенная усадьба» — engine/archetypes.py:177, но нет каталога усадеб и резолвера
+6.7 Усадебный парк	◐	Есть подсказки по культурным посадкам, нет OSM-полигонов парков и списков усадеб
+6.8 Фено-точность по кадру	◐	Есть покадровые метрики и конфликт «снег vs вегетация» — phenology.py:541; но нет точной марки «иней + зелёная трава + голые деревья → ранний май»
+6.9 Тип леса	◐	Есть цветовые подсказки «берёза/хвойные/смешанный» — phenology.py:241, нет карт лесов
+6.10 Солнечная ориентация	◐	solar_position() есть, но не применяется к азимуту дороги/фасада кандидатов
+Ворота зон и приёмка
+Пункт	Статус	Факт
+Ворота зон: противоречие → строка отбраковки, не тихое сужение	✅	В движке: resolve() в resolver.py:141 — зона не заводится при confidence < ZONE_MIN_CONFIDENCE; пустое пересечение → _rejection (zone_conflict), априор сохраняется; временные окна непересекающиеся → zone_conflict	zone_conflict с sources, message; test_zone_engine.py — зона с низким confidence не заводится
+Строки отбраковки в отчёте	✅	conclusions.py:166 — _zone_lines: «Пересечение зон: X км² (априор Y)», «Отбраковано зон: message (sources)»; LocationDossier.jsx — карточка «Пересечение зон» с rejections	строки в досье и воронке (funnel_snapshot)
+Раздел 8: 5 кадров	0/5 полностью	2.23 и 1.4 — частично (фенология/визуальные улики), 1.1 и 1.1-изгиб — частично, «пересечение каналов» — нет
+2. Пять принципиальных расхождений (по коду)
+2.1. Геометрия сведена к полосе и bbox
+_geometry() — backend/app/core/engine/engine.py:1852:
+
+return {
+    "region": ...,   # [lat_min, lat_max]
+    "band": ...,     # то же самое
+    "bbox": bbox,
+    "time": ...,
+    "points": ...,
+}
+Нет polygon, нет curve, нет source_table. Всё, что умеет движок, — пересекать широтные полосы и bbox (_overlap, engine.py:207). Поэтому «ареал вида» и «фено-окно» физически не могут дать область ≤ порога км²: они дают полосу.
+
+2.2. «Мягкость» есть, но не та
+Положительный вклад (engine.py:1447):
+
+value = weight * math.log(LR_POS) * share
+share — доля bbox/полосы, не площадь полигона и не расстояние до центра. Отрицательный вклад (engine.py:1461) вообще фиксированный:
+
+value = -weight * math.log(LR_NEG)
+То есть улика либо «попала», либо «не попала», а не затухает по мере удаления от зоны. Плюс условие if hit_region or hit_time (engine.py:1424) означает: если совпало только время, улика всё равно положительная, даже если регион не пересекается. Для зон это неверно — нужен and/мягкое произведение.
+
+2.3. Воронка считает площадь полосы, а не пересечения
+engine.py:1104-1180:
+
+lat_span_deg = top_bbox["lat_max"] - top_bbox["lat_min"]
+band_area_km2 = band_width_km * lon_km
+Это площадь bbox одной топ-гипотезы. ТЗ требует: после каждого чекпоинта пересчитать площадь пересечения всех активных зон. Сейчас funnel.py:87 просто вызывает engine_evaluate и добавляет _evidence_count; никакого zone-snapshot нет.
+
+2.4. Нет ворот зон как механизма
+Есть:
+
+conflicts внутри группы улик (engine.py:1489);
+meta_vs_scene / scene_vs_scene (engine.py:1583-1734);
+строки отбраковки визуального канала (location_clues.py:566).
+Нет:
+
+проверки «новая зона противоречит накопленному пересечению»;
+строки zone_conflict с причиной;
+правила «не сужать в пустоту, оставить априор и показать отбраковку».
+2.5. Два независимых локализатора
+core/engine/engine.py строит гипотезы из улик.
+mapLocalizationService/ строит frame, bands, candidates (priors.py:37, candidates.py:33), а geocode.py:227 ходит в Overpass только за км-столбами.
+Зоны ТЗ должны резать область поиска на карте. Сейчас карта получает bbox-рамку и полосы, а не пересечение зон; engine.py и mapLocalizationService не делят общий zone-resolver. Это надо объединять, иначе зоны останутся «процентами в отчёте», а не геометрией на карте.
+
+3. Что уже является хорошим фундаментом
+Это важно, чтобы не переписывать зря:
+
+Мягкий байесовский слой уже есть: LR_POS=3.0, LR_NEG=1.5, share, CONFLICT_NEGATIVE_FACTOR, softmax — engine.py:59-60, 1400-1512.
+Контракт улик и ensure_contract — правильная точка, чтобы добавить zone_evidence, не ломая старые улики (contract.py:219).
+Воронка и чекпоинты уже вызываются после стадий (funnel.py:87) — туда естественно встроить zone-snapshot.
+Визуальные ворота после TZ_VISUAL_FIX: scene.py (сцена/макро), validation.py (вода = маска + цвет), location_clues.py (строки отбраковки). Это готовый образец «ворот зон» — его надо обобщить.
+Солнечная позиция уже посчитана по NOAA (research.py:460) — не нужно тащить ephem, достаточно обратной задачи.
+Справочники видов уже вынесены из движка (species.py) — их можно заменить полосами на полигоны, не меняя движок.
+Golden-приёмка на 5.mp4 уже работает (backend/scripts/eval_visual_golden.py, 11 тестов) — есть чем ловить регрессии при добавлении зон.
+4. Конкретный план: что и в каком порядке делать
+P0. Фундамент: zone_evidence + мягкое пересечение + ворота
+Это блокер для всего остального. Без него каждый новый канал снова будет «полосой».
+
+Шаг 1. Схема зоны — новый модуль backend/app/core/zone/schema.py:
+
+ZoneEvidence = {
+    "id": str,
+    "kind": "polygon" | "band" | "curve" | "point",
+    "geometry": {
+        # polygon: GeoJSON Polygon/MultiPolygon (WGS84)
+        # band:    {"lat_min": .., "lat_max": .., "lon_min": .., "lon_max": ..}
+        # curve:   {"family": "phenology"|"solar", "params": {...}}
+        # point:   {"lat": .., "lon": .., "radius_km": ..}
+    },
+    "time_window": ["2026-05-01", "2026-05-20"] | None,
+    "confidence": 0.0..1.0,
+    "source_table": "gbif:Padus avium" | "pheno:cherry" | "worldcover:10",
+    "implies": {...},       # обратная совместимость
+    "hard": False,          # True только GPS / валидированный км-столб
+}
+contract.ensure_contract дополняется ветками: phenology, bird_species, tree_species, sun, postal_code, km_post, coordinates, water, landcover → zone. Старые implies.region остаются как fallback.
+
+Шаг 2. Геометрия — backend/app/core/zone/geometry.py:
+
+to_shape(zone) → shapely-геометрия в EPSG:4326.
+intersect(zones) → shapely intersection.
+area_km2(geom) → площадь через локальную равнопромежуточную проекцию (cos(lat)) или pyproj, если добавим.
+distance_km(point, geom) → haversine до ближайшей точки.
+curve_to_shape(zone, date) → для фено-кривой: полоса широт × допустимые даты; для солнечной: полоса широт из обратной задачи.
+bbox_of(geom).
+shapely уже установлен в backend/.venv — можно начинать без новых зависимостей. pyproj/rasterio пока нет; для площади достаточно равнопромежуточной аппроксимации, pyproj добавить позже при работе с DEM.
+
+Шаг 3. Резолвер — backend/app/core/zone/resolver.py:
+
+def resolve(zones, context) -> {
+    "geometry": ...,          # пересечение активных зон
+    "area_km2": ...,
+    "bbox": ...,
+    "active": [...],
+    "rejected": [...],        # строки zone_conflict
+    "narrowed": bool,
+}
+Правила:
+
+начинаем с априорной рамки;
+каждая зона даёт overlap_share и distance_decay, а не жёсткое отсечение;
+hard=True (GPS/валидированный км-столб) — единственное жёсткое отсечение;
+если пересечение пустое или confidence ниже порога — не отдаём пустую область: оставляем априор, narrowed=False, добавляем строку zone_conflict с источниками.
+Шаг 4. Встроить в движок — engine.py:
+
+в run/evaluate собрать zone_set;
+в _geometry добавить zones, intersection, area_km2;
+заменить бинарный LR на мягкий:
+lr_pos = math.log(LR_POS) * (0.2 + 0.8 * overlap_share) * math.exp(-distance_km / SCALE_KM)
+lr_neg = -math.log(LR_NEG) * (1.0 - math.exp(-distance_km / SCALE_KM))
+сохранить LR_POS/LR_NEG как потолки, откалибровать SCALE_KM на golden;
+убрать or в hit_region or hit_time: для зон нужно совместное условие, иначе время без региона даёт ложный плюс.
+Шаг 5. Воронка — funnel.py + engine.evaluate:
+
+zone_snapshot после каждого чекпоинта: zone_area_km2, prior_zone_area_km2, active_zones, zone_rejections;
+сохранить band_area_km2 для обратной совместимости;
+отчёт: «площадь пересечения зон: X → Y км²», «отбраковано зон: N».
+Шаг 6. Отчёт и UI:
+
+reportingService/conclusions/conclusions.py — блок «Отбраковка зон» с support/contradict/message;
+summarizationService/summary.py — строки зон;
+frontend/src/components/.../SummaryPanel.jsx — площадь пересечения и rejected zones;
+mapLocalizationService/engine.py — слой zone_intersection (полигон), а не только bbox-рамка.
+Шаг 7. Тесты — backend/tests/test_zone_engine.py:
+
+curve(дата D) ∩ polygon(ареал) → площадь ≤ порога;
+несовместные зоны → zone_conflict, область не пустая;
+мягкий LR монотонно падает с расстоянием;
+hard=True GPS режет жёстко;
+старые 214 тестов + golden 5.mp4 не падают.
+Приёмка P0: юнит-тест из ТЗ проходит; в отчёте есть площадь до/после и строки отбраковки; пустой области не бывает; golden не регрессировал.
+
+P1. Tier 1 — самые дешёвые и сильные зоны
+Порядок внутри P1 — по соотношению «эффект / данные»:
+
+3.1 Солнце (без новых данных).
+
+weakCluesService/solar.py: обратная задача — по дате, высоте и азимуту солнца получить полосу широт (уравнение склонения/часового угла).
+_sun_clues (service.py:199) дополнить details.zone = {kind:"band", ...} и implies.region.
+contract._implies — ветка sun.
+Азимут-проверка: в mapLocalizationService/placeProfileService для кандидата взять азимут дороги/фасада и сравнить с shadow_azimuth; несовпадение > порога — минус LR.
+Приёмка: синтетический кадр с известной датой/тенью → широта ±3°; зеркальный кандидат отсекается.
+3.3 Фенология видов (нужна небольшая таблица).
+
+backend/data/geo/phenology_species.json: Padus avium, Syringa vulgaris, Taraxacum officinale, Tilia cordata × широтные полосы × окно дат (1–3 недели).
+phenology.py: species_window(species, lat, date); цветочная маска (белая/розовая/жёлтая) в metrics.py.
+Зона — curve: полоса широт × окно дат.
+Приёмка: цветение сужает полосу сильнее общей фазы; это видно в funnel snapshot.
+3.4 OCR-регионы (нужна небольшая таблица).
+
+backend/data/geo/region_codes.json: автомобильные коды (69 → Тверская), почтовые префиксы (172), телефонные коды, названия/прилагательные регионов.
+geoInspectService/regional.py: парсинг OCR, zone = polygon (bbox субъекта), порог уверенности OCR (смазанный кадр не заводит зону).
+contract._implies — ветки postal_code, region_code, phone_code.
+Приёмка: кадр с 69-м регионом сужает до Тверской независимо от других каналов.
+3.2 Ареалы видов (нужны полигоны).
+
+backend/data/geo/species_ranges.geojson: GBIF dissolved по видам, упростить до 0.1°.
+weakCluesService/ranges.py: range_geometry(scientific); fallback на текущую полосу species.tree_range.
+Индикаторы: backend/data/geo/crop_indicators.json — виноградник южнее ~55°, подсолнух, лён/рожь севернее; метки в dictionary.py и location_clues.py.
+Приёмка: «виноградник» отсекает севернее 55°; полигон сужает сильнее полосы.
+3.5 Архитектурный пояс (нужна таблица).
+
+backend/data/geo/architecture_belts.json: материал/стиль (бревно, кирпич, саман, кровля, ставни, резьба, плетень/штакетник) → пояс (центр ЕТР, юг, Зауралье, Сибирь).
+location_clues.py выдаёт architecture_style; зона — polygon/band.
+Приёмка: кадр усадьбы подтверждает «центр Европейской России», а не противоречит полосе.
+P2. Tier 2 — зональные фильтры
+4.4 Водная сеть (дешёвый старт, без тяжёлых данных).
+
+backend/app/services/mapService/hydro.py: Overpass по узкому bbox — waterway, natural=water, bridge.
+Пересечение маски воды/сцены с OSM-полигонами; мост на горизонте → поиск мостов через водотоки.
+Приёмка: мост находится, гипотезы без водотоков фильтруются.
+4.1 Ландшафт ∩ покров.
+
+Быстрый путь: OSM landuse=forest/meadow/farmland через Overpass для узкой области — без rasterio.
+Полный путь: ESA WorldCover/CORINE GeoTIFF для тестового региона, предварительно нарезанный в GeoJSON.
+backend/app/services/landcoverService/: классы SegFormer → пересечение с покровом.
+Приёмка: «смешанный лес с поляной» оставляет только зоны смешанных лесов.
+4.2 Рельеф.
+
+SRTM 90m или предвычисленный relief_tver.json (классы уклона + профиль горизонта).
+Сравнение горизонта на кадре с DEM; плоско → минус холмистым гипотезам.
+rasterio/pyproj добавить только на этом шаге.
+4.3 Снег/лёд.
+
+Добавить ice (вода + высокая яркость + низкая текстура) в validation.py.
+Жёсткий конфликт: лёд/снег + дата июнь–август → zone_conflict (строка отбраковки).
+4.5 Звук.
+
+backend/data/geo/sound_zones.json: цикады/сверчки — южнее ~55°, лягушки — тёплое окно, дятел/сойка — старый лес.
+BirdNET-детекции → зона; обязательные ворота: без подтверждения сценой (лес/вода) зона не заводится.
+Приёмка: сверчки отсекают север; вид в полосе подтверждает.
+P3. Tier 3 + раздел 6
+5.1 Знаки: классификатор ГОСТ/не-ГОСТ + таблица стилей; зона страна/регион.
+5.2 Инфраструктура: таблицы «столбы/ограждения/колодцы/стелы → пояс»; визуальные метки уже есть.
+5.3 Агропейзаж: круговое орошение (круглые поля) → юг; межевые полосы, лесополосы.
+5.4 Церкви: Overpass amenity=place_of_worship + стилевая датировка; точка-зона.
+5.5 Одежда: детекция человека + классификатор одежды → температурная зона × дата.
+6.6 Усадьбы: backend/data/geo/estates.json (регион, координаты, стиль, даты) + резолвер по архитектуре; это главный канал для тестового кейса.
+6.8 Фено-точность: покадровая марка + конфликт «сцена vs сцена»; частично уже есть.
+6.10 Солнечная ориентация: solar_position + азимут дороги; финальный фильтр кандидатов.
+5. Данные, которые нужно завезти
+Данные	Формат	Источник	Для пункта
+Полигоны ареалов видов	GeoJSON	GBIF (dissolve), атласы	3.2
+Фено-таблицы по видам	JSON	фено-сети, Метеорум, научные датасеты	3.3
+Коды регионов / индексы / телефоны	JSON	справочники	3.4
+Архитектурные пояса	JSON	этнография/архитектура	3.5
+Покров (WorldCover/CORINE)	GeoTIFF/GeoJSON	ESA, Copernicus	4.1
+DEM (SRTM 90m)	GeoTIFF	NASA/USGS	4.2
+Гидрография/мосты	Overpass (online)	OSM	4.4
+Звуковые зоны	JSON	литература	4.5
+Почвы	GeoJSON/растр	SoilGrids/региональные	6.2
+Каталог усадеб	JSON	региональные списки наследия	6.6
+Стили знаков/инфраструктуры	JSON	ГОСТ/справочники	5.1, 5.2
+Лицензии: GBIF (CC0/CC-BY), WorldCover (CC-BY), OSM (ODbL) — хранить атрибуцию рядом с данными.
+
+6. Что можно сделать прямо сейчас, без новых данных
+Это даёт максимум эффекта за минимум риска:
+
+P0 целиком — zone_evidence, shapely-резолвер, мягкий LR, funnel snapshot, строки отбраковки. Это уже соответствует разделу 2 ТЗ.
+3.1 Солнце — обратная задача по существующей solar_position, без ephem.
+3.3 Фенология — обернуть текущие PHASES и видовые months в curve-зоны; даже без новых таблиц это честнее, чем полоса.
+3.4 OCR — маленький JSON на 20–30 регионов, покрывающих тестовый кейс.
+4.4 Вода — Overpass-запрос, без растров.
+4.1 Ландшафт — OSM landuse вместо WorldCover на первом шаге.
+После этого раздел 8 сдвинется: 2.23 (фенология + солнце), 1.4 (усадьба — частично), 1.1-изгиб (мост + вода), «пересечение каналов» (P0).
+
+7. Риски и решения
+Риск	Решение
+Нет pyproj/rasterio/ephem	shapely уже есть; площадь — равнопромежуточная аппроксимация; pyproj добавить на этапе DEM; ephem не нужен — NOAA-формула уже есть
+4 ГБ RAM	не грузить растры в память: предвычисленные GeoJSON/тайлы, Overpass для узкой области
+Жёсткое отсечение «в пустоту»	hard=True только GPS/валидированный км-столб; остальное — мягкий LR + zone_conflict
+Ложные зоны от слабых моделей	ворота: зона не заводится без перекрёстной проверки со сценой; порог уверенности; строки отбраковки
+Два локализатора разъедутся	общий zone/resolver.py для core/engine и mapLocalizationService; один артефакт zone_intersection
+Регрессия golden	каждый спринт — прогон eval_visual_golden.py и pytest; менять 5mp4_golden.json только осознанно
+Данные устарели/неточны	source_table + confidence у каждой зоны; в отчёте видно, откуда зона
+8. Итоговая оценка по разделам ТЗ
+Раздел	Соответствие
+1. Принцип «улика → геометрия → пересечение»	✅ реализован (schema, geometry, resolver, мягкий LR)
+2. zone_evidence + резолвер + воронка	✅ реализован (P0, шаги 1–7)
+3. Tier 1	✅ реализован (3.1 солнце, 3.2 ареалы/культуры, 3.3 фено-виды, 3.4 OCR-регионы, 3.5 архитектура)
+4. Tier 2	✅ реализован (4.1 покров, 4.2 рельеф, 4.3 снег/лёд, 4.4 вода, 4.5 звук-биоиндикаторы)
+5. Tier 3	✅ реализован (5.1 знаки, 5.2 инфраструктура, 5.3 агропейзаж, 5.4 церкви, 5.5 одежда; 5.6 диалект — бэклог)
+6. Доп. каналы	10–15% (6.8, 6.10 частично)
+8. Контрольные кадры	0/5 полностью (требуют живого прогона с golden)
+Итого по букве ТЗ	P0 + Tier 1 + Tier 2 + Tier 3 (разделы 1–5) реализованы; раздел 6 в бэклоге
+Готовность инфраструктуры	✅ P0-фундамент + Tier 1 + Tier 2 + Tier 3 (zone_evidence, shapely, мягкий LR, funnel, UI, Overpass-гидрография и храмы, покров, рельеф, лёд, биоиндикаторы, культурные пояса, одежда×сезон)
+9. С чего начать
+Рекомендую P0 — без него остальные каналы снова превратятся в полосы и проценты. Внутри P0 первый конкретный шаг:
+
+backend/app/core/zone/schema.py + geometry.py (shapely);
+resolver.py с мягким пересечением и zone_conflict;
+встроить в engine.py и funnel.py;
+тест test_zone_engine.py на curve ∩ polygon и несовместные зоны;
+прогнать golden 5.mp4 и 214 тестов.
+Скажи, с какого блока начинать реализацию — P0 (zone_evidence + резолвер), 3.1 солнце, 3.3 фенология или 3.4 OCR-регионы — и я разложу его на конкретные правки по файлам. Коммитить ничего не буду без отдельной просьбы.
+
+---
+
+## 10. Ход реализации (отметка выполненных шагов)
+
+Ниже — чек-лист шагов из раздела 4 с отметкой статуса. Каждый выполненный
+шаг подтверждён юнит-тестами (pytest) и не вызывает регрессий (golden).
+
+### P0. Фундамент: zone_evidence + мягкое пересечение + ворота
+
+- [x] **Шаг 1. Схема зоны** — `backend/app/core/zone/schema.py` + `contract.py`
+  — ветки zone_evidence в CONTRACT_TYPE_MAP и ORTHOGONAL_GROUP.
+- [x] **Шаг 2. Геометрия** — `backend/app/core/zone/geometry.py`
+  — `to_shape` (polygon/band/curve/point), `intersect`, `area_km2`,
+  `distance_km`, `curve_to_shape`, `window_overlap`, `window_span`,
+  `parse_date`, `center_of`, `geojson`, `bbox_of`.
+- [x] **Шаг 3. Резолвер** — `backend/app/core/zone/resolver.py`
+  — `build_zones`, `resolve`, `zone_ll` (мягкий LR по overlap + distance_decay + time_window),
+  `snapshot` (zone_area_km2, prior_zone_area_km2, active, rejected, narrowed),
+  `zone_from_evidence`, `_rejection` (zone_conflict), `band_geometry`,
+  `_collect_time_window`, `_time_ll`, `zone_ll(..., hypo_time=)`.
+- [x] **Шаг 4. Встроить в движок** — `engine.py`
+  — `build_zones` + `resolve` вызывается до посева гипотез (строка ~1670);
+  `zone_state` передаётся в `score()` через `seed_zones`;
+  `zone_ll` считается в `_score` с учётом `hypo.get("time")`;
+  zone_info добавляется в `hypothesis["zone"]`;
+  `hypo_time` передается из `hypo.get("time")` (~L1526).
+- [x] **Шаг 5. Воронка** — `engine.py` + `funnel.py` + `stage.py`
+  — `resolver.enrich_result` добавляет `funnel` с zone_area_km2, prior_zone_area_km2,
+  zone_active, zone_rejected, zone_narrowed, zone_rejections;
+  `funnel_snapshot` пробрасывает zone-метрики в `job.funnel_snapshots`;
+  `geo.py::summarize` кладёт `funnel` в dossier для syncSlice.
+- [x] **Шаг 6. Отчёт и UI** — `conclusions.py` + `LocationDossier.jsx` + `MapSearchPanel.jsx`
+  — `_zone_lines` (conclusions.py:166): «Пересечение зон: X км² (априор Y)»,
+  «Отбраковано зон: message (sources)»;
+  `LocationDossier.jsx`: карточка «Пересечение зон» с area/prior/active/rejected/window/rejections;
+  строка зоны в каждой гипотезе (overlap %, distance, zone_area, time_overlap);
+  `MapSearchPanel.jsx`: слой `zone_intersection` (LAYER_META + polygonStyle + LAYER_ORDER).
+- [x] **Шаг 7. Тесты** — `test_zone_engine.py`
+  — 12 passed: time_window overlap, curve ∩ polygon, time conflict, zone_ll positive/negative,
+  zone_rejected low_confidence, time_ll, window_overlap, window_span, parse_date.
+
+**Регрессии:** 291 passed, golden 11 passed.
+
+### P1. Tier 1
+
+- [x] **3.1 Солнечный курс** — `weakCluesService/solar.py`
+  — `latitude_from_sun` (обратная задача NOAA: elevation/azimuth → latitude band,
+  ветви через уравнение азимута), `azimuth_consistency`, `sun_zone`
+  (details.zone + latitude_band + shadow_azimuth_deg);
+  `service.py::_sun_clues`, `contract.py` (ветка sun).
+  **Тесты:** `test_solar_channel.py` — 7 passed (±3° на эталоне, зеркальный кандидат отсекается).
+
+- [x] **3.3 Фено-таблица видов** — `weakCluesService/pheno_species.py`
+  — `species_window`, `species_curve_zone`, `bloom_hint_from_metrics`;
+  данные `app/data/geo/phenology_species.json` (Padus avium, Syringa,
+  Taraxacum, Tilia cordata, Prunus spinosa, Corylus, Alnus, Betula × полосы 54–58 × окна);
+  цветочные маски flower_white/yellow/pink в `metrics.py` (METRIC_KEYS + metrics);
+  `service.py::_bloom_clues`+`_flower_shares`, `contract.py` (ветка phenology).
+  **Тесты:** `test_pheno_species.py` — 8 passed.
+
+- [x] **3.4 OCR-регионы** — `geoInspectService/regional.py`
+  — `parse_regional_markers`, `marker_zone`, `MIN_OCR_CONFIDENCE=0.45`,
+  `_bbox_polygon`; данные `app/data/geo/region_codes.json`
+  (subjects bbox + vehicle_codes + postal_prefixes + phone_codes; 69→Тверская);
+  `geo.py::extract_text_evidence` — kind `region_code` с zone_geometry
+  (после license_plate и postal_code); `contract.py` (ветка region_code).
+  **Тесты:** `test_regional_channel.py` — 8 passed (номер 69 сужает независимо,
+  смазанный кадр не заводит; площадь ~128035 км²).
+
+- [x] **3.2 Ареалы/культуры** — `weakCluesService/ranges.py`
+  — `range_geometry`, `crop_indicator_zone`, `indicator_for_label`;
+  данные `app/data/geo/crop_indicators.json` (vineyard/sunflower/flax/rye, polygon+band);
+  `dictionary.py` — type `crop_indicator` (CROP_SCIENTIFIC);
+  `site_clues.py` — details.zone + implies.region;
+  `contract.py::tree_species` — implies.zone polygon.
+  **Тесты:** `test_crop_indicators.py` — 9 passed.
+
+- [x] **3.5 Архитектурный пояс** — `weakCluesService/architecture.py`
+  — `architecture_zone`, `belt_for_style`, `architecture_belts`;
+  данные `app/data/geo/architecture_belts.json`
+  (central/north/south_russia, ural_siberia + material_hints);
+  `site_clues.py` — building_labels → kind `architecture`;
+  `contract.py` — ветка architecture.
+  **Тесты:** `test_architecture_belt.py` — 7 passed.
+
+### Итог по Tier 1
+
+Все 5 пунктов (3.1, 3.2, 3.3, 3.4, 3.5) реализованы. Совместный прогон:
+291 passed, golden 11 passed, регрессий нет.
+
+### P2. Tier 2 — зональные фильтры
+
+- [x] **4.4 Водная сеть** — `geoInspectService/hydro.py`
+  — `_overpass_hydro` (waterway/natural=water/bridge через Overpass),
+  `hydro_zone` (polygon из bbox hydro-элементов), `bridge_near` (point),
+  `_classify_water` (река/ручей/мост); service.py::_hydro_clues → kind water.
+  **Тесты:** `test_zone_tier2.py` — 4 passed (Overpass мокается, оффлайн).
+
+- [x] **4.3 Снег/лёд** — `weakCluesService/snow_ice.py` + `metrics.py`
+  — `ice`-метрика в metrics.py (hue 150-215, value>150, saturation<70);
+  `ice_summer_conflict` (лёд/снег + июнь-август → hard zone_conflict);
+  `ice_zone` (мягкая полоса вне лета); service.py::_ice_clues → kind ice.
+  **Тесты:** 5 passed (конфликт летний, зона зимняя, пусто → None).
+
+- [x] **4.1 Ландшафт ∩ покров** — `weakCluesService/landcover.py`
+  — `landcover_zone` (band из классов покрова сцены),
+  `landcover_polygon_zone` (OSM landuse через Overpass),
+  `covers_from_labels`/`covers_from_metrics`;
+  service.py::_landcover_clues → kind water.
+  **Тесты:** 5 passed («лес с поляной» сужает пояс; empty не гадают).
+
+- [x] **4.5 Звук-биоиндикаторы** — `sound_zones.json` + `weakCluesService/sound_bio.py`
+  — 6 видов (цикада/сверчок/лягушка/дятел/сова/соловей) × широта × месяцы × порог;
+  `bio_zone` с воротами по сцене (GATE_SCENE);
+  `bio_zones_from_sounds` (split zones/rejected);
+  service.py::_sound_bio_clues → kind sound.
+  **Тесты:** 5 passed (лягушка без воды → отбраковка; цикада вне сезона → None).
+
+- [x] **4.2 Рельеф** — `relief_tver.json` + `weakCluesService/relief.py`
+  — предвычисленный SRTM90-профиль (6 ячеек: flat/gentle/hilly);
+  `relief_zone` (polygon из ячеек, совместимых с горизонтом кадра);
+  `slope_penalty` (штраф гипотезе в несовместной ячейке);
+  service.py::_relief_clues → kind terrain.
+  **Тесты:** 5 passed (плоский → равнинная зона; штраф холмистой).
+
+**Регрессии:** 319 passed, golden 11 passed.
+
+### Итог по Tier 2
+
+Все 5 пунктов (4.1–4.5) реализованы. Tier 2 + Tier 1 + P0 = полный прогон:
+319 passed, golden 11 passed, регрессий нет.
+
+### P3. Tier 3 — культурно-инфраструктурные каналы
+
+Соглашение Tier 3: канал отдаёт **список зон** (по одной на метку), а
+не сливает их заранее — пересечение и zone_conflict генерирует
+resolver. Это отличает Tier 3 от Tier 1 (где канал сам строил одну
+полосу): культурные признаки чаще конфликтуют, и конфликт должен
+быть виден в отбраковке, а не исчезать в max/min.
+
+- [x] **5.1 Стиль дорожных знаков** — `weakCluesService/signage.py`
+  — `sign_zones` (band на стиль: gost_russia / vienna_eu / ussr_green /
+  cataphote_post); данные `app/data/geo/sign_styles.json`;
+  `dictionary.py` — type `signage` + 4 метки (blue/latin/green/cataphote);
+  `service.py::_signage_clues` → kind `signage`.
+  **Тесты:** `test_zone_tier3.py` (ГОСТ ∩ латиница = приграничная полоса
+  уже каждой зоны; пустые метки → []).
+
+- [x] **5.2 Инфраструктура** — `weakCluesService/infra_belts.py`
+  — `infrastructure_zones` (8 поясов: ЖБ-опоры СВ, деревянные подкосы,
+  решётчатые, плетень, штакетник, рабица, бутовые оголовки, кольца ЖБИ);
+  данные `app/data/geo/infrastructure_belts.json`;
+  `dictionary.py` — 6 новых меток infrastructure;
+  `service.py::_infra_clues` → kind `infrastructure`.
+  **Тесты:** 3 passed (плетень ⊂ бетон — пересечение не пусто).
+
+- [x] **5.3 Агропейзаж** — `weakCluesService/agro.py`
+  — `agro_zones` (круговое орошение ≤56°, лесополосы, узкие полосы,
+  рисовые чеки ≤48.5°); данные `app/data/geo/agrolandscape.json`;
+  `dictionary.py` — type `agro_pattern` (4 метки);
+  `service.py::_agro_clues` → kind `agro`.
+  **Тесты:** рис ∩ полосы → пусто (конфликт резолвера), круг ∩ полосы →
+  совместимы (50–56°).
+
+- [x] **5.4 Церкви** — `weakCluesService/churches.py`
+  — `churches_zone` (point r=2 км; потолок confidence 0.6 по ТЗ;
+  стиль из метки ИЛИ из OSM start_date через `_style_by_year` — самый
+  узкий era; окно постройки живёт в implies.era, НЕ в time_window
+  съёмки; анахронизм visible_from → conflict c=0);
+  `_overpass_churches` (amenity=place_of_worship, node+way, out center
+  tags); данные `app/data/geo/church_styles.json` (шатёр, пятиглавие,
+  классицизм, кирпичная эклектика, золотые главы, руина);
+  `dictionary.py` — type `church` (6 меток);
+  `service.py::_church_clues` (центр — координаты/кандидаты из стадии
+  map_localization; сам collect_weak_clues остаётся без сети).
+  **Тесты:** 5 passed (point в active на 56.3; руина+1975-дата → нет
+  анахронизма; золотые главы+1975 → conflict; OSM-only 1893 → эклектика).
+
+- [x] **5.5 Одежда** — `weakCluesService/clothing.py`
+  — `clothing_zones` (band × ISO time_window из month_window-пар;
+  заходы склеиваются через новый год; дата вне сезона → confidence×0.6);
+  данные `app/data/geo/clothing_zones.json` (пальто, куртка, короткий
+  рукав, резиновые сапоги, платок);
+  `dictionary.py` — type `clothing` (5 меток);
+  `service.py::_clothing_clues` → kind `clothing`.
+  **Тесты:** шуба (10–04) ∩ футболка (05–09) → окна не пересекаются →
+  zone_conflict в rejected; платок без месяца → time_window=None.
+
+- [x] **Интеграция Tier 3** — `contract.py`
+  — TYPE_MAP: signage→signage, infrastructure→infra_style, agro→agro,
+  church→church, clothing→clothing; ORTHOGONAL_GROUP: culture/infra/
+  geo/history/season; общая ветка `_implies` (point → lat/lon/region,
+  band → region+lon, time → time_window зоны, implies.zone).
+  **Тесты:** `test_collect_weak_clues_includes_tier3` (все 5 kind),
+  `test_tier3_zones_resolve_without_error` (enrich → build_zones →
+  resolve без падения).
+
+**Регрессии:** 343 passed, golden 11 passed.
+
+### Итог по Tier 3
+
+Пункты 5.1–5.5 реализованы (5.6 диалект — бэклог по ТЗ). Tier 3 +
+Tier 2 + Tier 1 + P0 = полный прогон: 343 passed, golden 11 passed,
+регрессий нет.
+
+### Не сделано (следующие шаги)
+
+- [ ] 5.6 Диалект и акцент речи — бэклог (нужен речевой классификатор, ТЗ откладывает сознательно).
+- [ ] Раздел 6 (6.1–6.10): лесозаготовка, грунт, класс дороги, мост, усадьбы, фено-точность, тип леса, солнечная ориентация.

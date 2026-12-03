@@ -348,6 +348,275 @@ CLUE_DICTIONARY: tuple[dict, ...] = (
             "остатками строения она полезна."
         ),
     },
+    # Агропейзаж и культуры-индикаторы (ТЗ 3.2, 5.3).
+    {
+        "label": "vineyard rows",
+        "label_ru": "Ряды виноградника",
+        "type": "crop_indicator",
+        "match_priority": "high",
+        "description": (
+            "Ряды виноградника — южный индикатор: промышленное "
+            "виноградарство в России южнее ~55° с.ш."
+        ),
+    },
+    {
+        "label": "sunflower field",
+        "label_ru": "Поле подсолнуха",
+        "type": "crop_indicator",
+        "match_priority": "medium",
+        "description": (
+            "Жёлтое поле подсолнуха — индикатор чернозёмной полосы "
+            "и юга."
+        ),
+    },
+    {
+        "label": "flax field",
+        "label_ru": "Поле льна",
+        "type": "crop_indicator",
+        "match_priority": "medium",
+        "description": (
+            "Голубое поле льна-долгунца — нечернозёмная полоса, север."
+        ),
+    },
+    {
+        "label": "rye field",
+        "label_ru": "Поле ржи",
+        "type": "crop_indicator",
+        "match_priority": "low",
+        "description": (
+            "Ржаное поле — типичная культура северной и средней полосы."
+        ),
+    },
+    # Tier 3 (ТЗ 5.1): стили дорожных знаков → зона страна/регион.
+    {
+        "label": "blue road direction sign",
+        "label_ru": "Синий указатель с кириллицей",
+        "type": "signage",
+        "match_priority": "high",
+        "description": (
+            "Синий указательный знак ГОСТ Р 52290: Россия, Беларусь, Казахстан."
+        ),
+    },
+    {
+        "label": "latin script road sign",
+        "label_ru": "Знак с латиницей",
+        "type": "signage",
+        "match_priority": "high",
+        "description": (
+            "Указатель венской конвенции с латиницей: страны ЕС."
+        ),
+    },
+    {
+        "label": "green ussr road sign",
+        "label_ru": "Зелёный указатель советского образца",
+        "type": "signage",
+        "match_priority": "medium",
+        "description": (
+            "Зелёные советские указатели живут по всему постсоветскому пространству."
+        ),
+    },
+    {
+        "label": "reflective cataphote post",
+        "label_ru": "Столбик с катафотами",
+        "type": "signage",
+        "match_priority": "low",
+        "description": (
+            "Дорожный столб со световозвращателями КД — стандарт дорог РФ/СНГ."
+        ),
+    },
+    # Tier 3 (ТЗ 5.2): признаки инфраструктуры → культурные пояса.
+    {
+        "label": "concrete power line pole",
+        "label_ru": "Железобетонная опора ЛЭП",
+        "type": "infrastructure",
+        "match_priority": "medium",
+        "description": (
+            "Типовая бетонная опора СВ-95/105 — распределительные сети СНГ."
+        ),
+    },
+    {
+        "label": "wooden utility pole with braces",
+        "label_ru": "Деревянная опора с подкосами",
+        "type": "infrastructure",
+        "match_priority": "medium",
+        "description": (
+            "Деревянная опора с деревянными подкосами — сельская сеть средней полосы."
+        ),
+    },
+    {
+        "label": "stone culvert head",
+        "label_ru": "Бутовый оголовок трубы",
+        "type": "infrastructure",
+        "match_priority": "medium",
+        "description": (
+            "Оголовок водопропускной трубы из бутового камня — дороги юга и Урала."
+        ),
+    },
+    {
+        "label": "wattle fence",
+        "label_ru": "Плетень",
+        "type": "infrastructure",
+        "match_priority": "medium",
+        "description": (
+            "Плетёный забор — традиционный пояс запада Нечерноземья и Беларуси."
+        ),
+    },
+    {
+        "label": "wicket fence",
+        "label_ru": "Забор-штакетник",
+        "type": "infrastructure",
+        "match_priority": "low",
+        "description": (
+            "Штакетниковый забор — юг ЕТР и запад Украины."
+        ),
+    },
+    {
+        "label": "concrete well rings",
+        "label_ru": "Бетонные колодезные кольца",
+        "type": "infrastructure",
+        "match_priority": "low",
+        "description": (
+            "Кольца ЖБИ у колодца — типовая средняя полоса."
+        ),
+    },
+    # Tier 3 (ТЗ 5.3): агропейзаж → зона.
+    {
+        "label": "circular irrigation field",
+        "label_ru": "Круг орошения",
+        "type": "agro_pattern",
+        "match_priority": "high",
+        "description": (
+            "Круговое дождевание с поворотной осью — юг России и степные регионы."
+        ),
+    },
+    {
+        "label": "field shelterbelt strips",
+        "label_ru": "Полезащитная лесополоса",
+        "type": "agro_pattern",
+        "match_priority": "medium",
+        "description": (
+            "Линейная лесополоса между полями — степная и лесостепная зона."
+        ),
+    },
+    {
+        "label": "narrow strip fields",
+        "label_ru": "Узкополосные поля",
+        "type": "agro_pattern",
+        "match_priority": "low",
+        "description": (
+            "Узкие полосы старого межевания — Нечерноземье."
+        ),
+    },
+    {
+        "label": "flooded rice paddy",
+        "label_ru": "Затопленный рисовый чек",
+        "type": "agro_pattern",
+        "match_priority": "high",
+        "description": (
+            "Чековая рисовая система — Краснодарский край и Дальний Восток."
+        ),
+    },
+    # Tier 3 (ТЗ 5.4): храмы → point-зона с датировкой.
+    {
+        "label": "old tent-roof church",
+        "label_ru": "Старая шатровая церковь",
+        "type": "church",
+        "match_priority": "high",
+        "description": (
+            "Шатровый храм XVI–XVII веков: дерево, постав, восьмегранный шатёр."
+        ),
+    },
+    {
+        "label": "orthodox church with five domes",
+        "label_ru": "Пятиглавый храм",
+        "type": "church",
+        "match_priority": "medium",
+        "description": (
+            "Пять глав — традиционный силуэт с XVII века."
+        ),
+    },
+    {
+        "label": "church with columns",
+        "label_ru": "Церковь с колоннами",
+        "type": "church",
+        "match_priority": "high",
+        "description": (
+            "Классицистический портик с колоннами — 1760–1840-е."
+        ),
+    },
+    {
+        "label": "red brick church",
+        "label_ru": "Красная кирпичная церковь",
+        "type": "church",
+        "match_priority": "medium",
+        "description": (
+            "Кирпичная эклектика 1880–1917: красный кирпич, псевдорусский стиль."
+        ),
+    },
+    {
+        "label": "gilded orthodox domes",
+        "label_ru": "Золочёные купола",
+        "type": "church",
+        "match_priority": "medium",
+        "description": (
+            "Золотые главы — современная реставрация после 1990 года."
+        ),
+    },
+    {
+        "label": "ruined church without roof",
+        "label_ru": "Разрушенная церковь",
+        "type": "church",
+        "match_priority": "high",
+        "description": (
+            "Храм без куполов и кровли: закрыт/разрушен в 1930–1960-е."
+        ),
+    },
+    # Tier 3 (ТЗ 5.5): одежда → температурная зона × сезон.
+    {
+        "label": "person in winter coat",
+        "label_ru": "Человек в тёплой одежде",
+        "type": "clothing",
+        "match_priority": "medium",
+        "description": (
+            "Пальто, куртка, шапка: температура ниже нуля."
+        ),
+    },
+    {
+        "label": "person in light jacket",
+        "label_ru": "Человек в лёгкой куртке",
+        "type": "clothing",
+        "match_priority": "low",
+        "description": (
+            "Лёгкая куртка, длинные рукава: 5–15 °C."
+        ),
+    },
+    {
+        "label": "person in short sleeves",
+        "label_ru": "Человек в коротком рукаве",
+        "type": "clothing",
+        "match_priority": "medium",
+        "description": (
+            "Футболка/рубашка с коротким рукавом: выше 20 °C."
+        ),
+    },
+    {
+        "label": "person in rubber boots",
+        "label_ru": "Человек в резиновых сапогах",
+        "type": "clothing",
+        "match_priority": "low",
+        "description": (
+            "Резиновые сапоги: слякоть, распутица, весна/осень."
+        ),
+    },
+    {
+        "label": "woman in floral headscarf",
+        "label_ru": "Женщина в цветном платке",
+        "type": "clothing",
+        "match_priority": "low",
+        "description": (
+            "Пуховый/павловопосадский платок — пояс центра ЕТР."
+        ),
+    },
 )
 
 

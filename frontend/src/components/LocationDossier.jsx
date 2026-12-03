@@ -32,6 +32,41 @@ function formatPercent(value) {
 }
 
 
+function formatArea(value) {
+    const number = Number(value);
+
+    if (!Number.isFinite(number)) {
+        return null;
+    }
+
+    if (number >= 1000) {
+        return `${Math.round(number).toLocaleString("ru-RU")} км²`;
+    }
+
+    return `${number.toFixed(number < 10 ? 1 : 0)} км²`;
+}
+
+
+function formatDistance(value) {
+    const number = Number(value);
+
+    if (!Number.isFinite(number)) {
+        return null;
+    }
+
+    return `${Math.round(number)} км`;
+}
+
+
+function formatWindow(window) {
+    if (!Array.isArray(window) || window.length < 2) {
+        return null;
+    }
+
+    return `${window[0]}…${window[1]}`;
+}
+
+
 function candidateLink(candidate) {
     if (candidate?.url) {
         return candidate.url;
@@ -181,6 +216,14 @@ export default function LocationDossier({ job, onReview }) {
         ? dossier.hypotheses
         : [];
 
+    const zone = dossier.zone || {};
+    const zoneRejections = Array.isArray(zone.zone_rejections)
+        ? zone.zone_rejections
+        : [];
+    const zoneArea = formatArea(zone.zone_area_km2);
+    const priorZoneArea = formatArea(zone.prior_zone_area_km2);
+    const zoneWindow = formatWindow(zone.zone_time_window);
+
     const profile = dossier.profile || {};
     const visual = profile.visual || {};
     const road = profile.road || {};
@@ -252,6 +295,43 @@ export default function LocationDossier({ job, onReview }) {
                                     <p className="dossier-hypothesis-line">
                                         <span>Противоречит:</span>{" "}
                                         {item.contradict.join("; ")}
+                                    </p>
+                                )}
+
+                                {item.zone && (
+                                    <p className="dossier-hypothesis-line dossier-hypothesis-zone">
+                                        <span>Зона:</span>{" "}
+                                        {[
+                                            item.zone.overlap != null
+                                                && `перекрытие ${
+                                                    Math.round(
+                                                        item.zone.overlap * 100,
+                                                    )
+                                                }%`,
+                                            formatDistance(
+                                                item.zone.distance_km,
+                                            ) && `до зоны ${
+                                                formatDistance(
+                                                    item.zone.distance_km,
+                                                )
+                                            }`,
+                                            formatArea(
+                                                item.zone.zone_area_km2,
+                                            ) && `зона ${
+                                                formatArea(
+                                                    item.zone.zone_area_km2,
+                                                )
+                                            }`,
+                                            item.zone.time_overlap != null
+                                                && `по датам ${
+                                                    Math.round(
+                                                        item.zone
+                                                            .time_overlap * 100,
+                                                    )
+                                                }%`,
+                                        ]
+                                            .filter(Boolean)
+                                            .join(" · ")}
                                     </p>
                                 )}
 
@@ -374,6 +454,56 @@ export default function LocationDossier({ job, onReview }) {
                             </article>
                         );
                     })}
+                </div>
+            )}
+
+            {(zoneArea || zoneRejections.length > 0) && (
+                <div className="dossier-zones">
+                    <h3>Пересечение зон</h3>
+
+                    <p className="dossier-line">
+                        <span>Площадь пересечения:</span>{" "}
+                        {zoneArea || "—"}
+                        {priorZoneArea && (
+                            <span className="muted">
+                                {" "}(априор {priorZoneArea})
+                            </span>
+                        )}
+                        {" · активных зон: "}
+                        {zone.zone_active ?? 0}
+                        {" · отбраковано: "}
+                        {zone.zone_rejected ?? 0}
+                        {zone.zone_narrowed ? " · есть сужение" : ""}
+                    </p>
+
+                    {zoneWindow && (
+                        <p className="dossier-line">
+                            <span>Окно дат по зонам:</span> {zoneWindow}
+                        </p>
+                    )}
+
+                    {zoneRejections.length > 0 && (
+                        <ul className="dossier-zone-rejections">
+                            {zoneRejections.map((item, index) => (
+                                <li
+                                    className="dossier-zone-rejection"
+                                    key={`${item.kind}-${index}`}
+                                >
+                                    <strong>
+                                        {item.message || "зона не заведена"}
+                                    </strong>
+                                    {Array.isArray(item.sources)
+                                        && item.sources.length > 0 && (
+                                        <span className="muted">
+                                            {" "}
+                                            ({item.sources.slice(0, 4)
+                                                .join(", ")})
+                                        </span>
+                                    )}
+                                </li>
+                            ))}
+                        </ul>
+                    )}
                 </div>
             )}
 

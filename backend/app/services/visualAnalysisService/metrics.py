@@ -45,6 +45,10 @@ METRIC_KEYS = (
     "birch_bark",
     "conifer",
     "broadleaf",
+    "flower_white",
+    "flower_yellow",
+    "flower_pink",
+    "ice",
 )
 
 
@@ -146,6 +150,16 @@ def analyze_frame(path: Path) -> dict:
 
     snow = (value > 195) & (saturation < 30)
 
+    # Лёд: замёрзшая вода — светлее открытой воды, голубовато-белая,
+    # малонасыщенная. Это отдельная маска, а не «снег»: лёд на реке
+    # даёт конфликт с летней датой, а снег на земле — нет.
+    ice = (
+        (hue >= 150)
+        & (hue <= 215)
+        & (value > 150)
+        & (saturation < 70)
+    )
+
     gray_mask = saturation < 32
     asphalt = gray_mask & (value >= 25) & (value <= 135)
 
@@ -200,6 +214,30 @@ def analyze_frame(path: Path) -> dict:
         & (value >= 105)
     )
 
+    # Цветочные маски (ТЗ 3.3): белые/жёлтые/розовые пятна на фоне
+    # листвы. Это эвристика по цвету, а не определение вида: она
+    # подсказывает, какое видовое фено-окно проверить.
+    flower_white = (
+        (value > 200)
+        & (saturation < 45)
+        & (np.abs(rgb[:, :, 0] - rgb[:, :, 1]) < 22)
+        & (np.abs(rgb[:, :, 1] - rgb[:, :, 2]) < 22)
+    ) & middle
+
+    flower_yellow = (
+        (hue >= 22)
+        & (hue <= 44)
+        & (saturation > 120)
+        & (value > 170)
+    ) & middle
+
+    flower_pink = (
+        ((hue <= 20) | (hue >= 225))
+        & (saturation > 40)
+        & (saturation < 160)
+        & (value > 140)
+    ) & middle
+
     colorfulness = float(
         (
             np.abs(rgb[:, :, 0] - rgb[:, :, 1])
@@ -224,6 +262,7 @@ def analyze_frame(path: Path) -> dict:
         "vegetation": round(float(vegetation.mean() * 100), 1),
         "water": round(float(water.mean() * 100), 1),
         "snow": round(float(snow.mean() * 100), 1),
+        "ice": round(float(ice.mean() * 100), 1),
         "gray": round(float(gray_mask.mean() * 100), 1),
         "asphalt": round(float(asphalt.mean() * 100), 1),
         "sand": round(float(sand.mean() * 100), 1),
@@ -240,6 +279,9 @@ def analyze_frame(path: Path) -> dict:
         "birch_bark": round(float(birch_bark.mean() * 100), 1),
         "conifer": round(float(conifer.mean() * 100), 1),
         "broadleaf": round(float(broadleaf.mean() * 100), 1),
+        "flower_white": round(float(flower_white.mean() * 100), 1),
+        "flower_yellow": round(float(flower_yellow.mean() * 100), 1),
+        "flower_pink": round(float(flower_pink.mean() * 100), 1),
     }
 
     metrics["palette"] = _palette(

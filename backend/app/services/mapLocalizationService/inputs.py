@@ -206,6 +206,13 @@ def collect_inputs(
     values["clusters"] = _clusters(dossier)
     values["hypotheses"] = _hypotheses(dossier)
 
+    # P0 (TZ_ZONE_CHANNELS §2): пересечение зон из локационного досье.
+    zone = dossier.get("zone") or {}
+    values["zone"] = zone
+    values["zone_geometry"] = zone.get("zone_geometry")
+    values["zone_area_km2"] = zone.get("zone_area_km2")
+    origins["zone"] = ["location_evidence"]
+
     notes = _degradation_notes(stages, evidence)
 
     # Ручные правки перекрывают автозаполнение.

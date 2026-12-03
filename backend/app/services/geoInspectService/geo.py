@@ -9,6 +9,11 @@
 import re
 from collections import Counter
 
+from app.services.geoInspectService.regional import (
+    _bbox_polygon,
+    parse_regional_markers,
+)
+
 
 COORDINATES_PATTERN = re.compile(
     r"(-?\d{1,2}[.,]\d{3,})[,\s;]+"
@@ -617,6 +622,27 @@ def extract_text_evidence(
             },
         })
 
+        # P1 (TZ 3.4): региональный код номера → polygon-зона субъекта.
+        if country == "RU":
+            for marker in parse_regional_markers(match.group(0), 0.7):
+                if marker.get("kind") != "vehicle_code":
+                    continue
+
+                evidence.append({
+                    "kind": "region_code",
+                    "label": f"Регион номера: {marker['subject']}",
+                    "text": match.group(0),
+                    "confidence": marker.get("confidence", 0.7),
+                    "country_hints": {"RU": 0.6},
+                    "details": {
+                        "origin": origin,
+                        "region_code": marker["code"],
+                        "subject": marker["subject"],
+                        "zone_geometry": _bbox_polygon(*marker["bbox"]),
+                        "source_table": marker.get("source_table"),
+                    },
+                })
+
     for country, pattern in CURRENCY_PATTERNS:
         match = pattern.search(text)
 
@@ -694,6 +720,26 @@ def extract_text_evidence(
                 "origin": origin,
             },
         })
+
+        # P1 (TZ 3.4): почтовый индекс → регион.
+        for marker in parse_regional_markers(match.group(0), 0.65):
+            if marker.get("kind") != "postal":
+                continue
+
+            evidence.append({
+                "kind": "region_code",
+                "label": f"Регион индекса: {marker['subject']}",
+                "text": match.group(0),
+                "confidence": 0.55,
+                "country_hints": {"RU": 0.4},
+                "details": {
+                    "origin": origin,
+                    "postal_code": marker["code"],
+                    "subject": marker["subject"],
+                    "zone_geometry": _bbox_polygon(*marker["bbox"]),
+                    "source_table": marker.get("source_table"),
+                },
+            })
 
     return evidence
 
@@ -930,6 +976,8 @@ def summarize(
         "unverified_places": unverified_places,
         "date_window": hypotheses_result.get("date_window"),
         "band": hypotheses_result.get("band"),
+        "zone": hypotheses_result.get("zone"),
+        "funnel": hypotheses_result.get("funnel"),
         "narrowing_note": hypotheses_result.get("narrowing_note"),
         "anchor_audit": anchor_audit,
         "region_priorities": hypotheses_result.get("region_priorities"),

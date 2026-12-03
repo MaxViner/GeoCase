@@ -3,6 +3,7 @@ python-multipart
 uvicorn[standard]
 pydantic
 numpy
+shapely
 opencv-python-headless
 pillow
 scenedetect

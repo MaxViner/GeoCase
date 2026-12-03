@@ -9,6 +9,7 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 
 import Button from "../ui/Button.jsx";
+import KodaFlowPanel from "../kodaFlowPanel/KodaFlowPanel.jsx";
 import {
     clearMapSearchOverrides,
     fetchMapSearch,
@@ -25,6 +26,7 @@ const LAYER_ORDER = [
     "frame",
     "region",
     "band",
+    "zone_intersection",
     "excluded",
     "candidate_area",
     "area",
@@ -41,6 +43,7 @@ const LAYER_META = {
     region: { label: "Регион", color: "#7048e8" },
     frame: { label: "Начальная рамка", color: "#868e96" },
     excluded: { label: "Исключённые области", color: "#e03131" },
+    zone_intersection: { label: "Пересечение зон", color: "#0ca678" },
 };
 
 const RESOLUTION_TITLES = {
@@ -309,6 +312,13 @@ function polygonStyle(layer) {
                 color: LAYER_META.band.color,
                 weight: 1,
                 fillOpacity: 0.1,
+            };
+        case "zone_intersection":
+            return {
+                color: LAYER_META.zone_intersection.color,
+                weight: 2,
+                dashArray: "2 4",
+                fillOpacity: 0.16,
             };
         case "excluded":
             return {
@@ -804,6 +814,8 @@ export default function MapSearchPanel({ job }) {
                     </span>
                 ))}
             </div>
+
+            <KodaFlowPanel jobId={jobId} onApplied={applyPayload} />
 
             <form className="map-search-panel__form" onSubmit={submit}>
                 <div className="section-row">

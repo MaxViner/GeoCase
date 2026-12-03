@@ -48,6 +48,16 @@ TYPE_MAP = {
     "road_shape": "road_profile",
     "settlement_trace": "historical_remnant",
     "flora": "tree_species",
+    "region_code": "region_code",
+    "sun": "sun",
+    "architecture": "architecture",
+    "water": "water",
+    "ice": "ice",
+    "signage": "signage",
+    "infrastructure": "infra_style",
+    "agro": "agro",
+    "church": "church",
+    "clothing": "clothing",
 }
 
 ORTHOGONAL_GROUP = {
@@ -66,12 +76,21 @@ ORTHOGONAL_GROUP = {
     "coordinates": "geo",
     "terrain": "geo",
     "water": "geo",
+    "ice": "geo",
     "sound": "audio",
     "meta": "meta",
     "language": "text",
     "contact": "text",
     "transport": "text",
     "units": "text",
+    "region_code": "region",
+    "sun": "sun",
+    "architecture": "culture",
+    "signage": "culture",
+    "infra_style": "infra",
+    "agro": "geo",
+    "church": "history",
+    "clothing": "season",
 }
 
 def _parse_date(value) -> date | None:
@@ -265,16 +284,99 @@ def _implies(
         })
 
     elif kind == "tree_species":
+        from app.services.weakCluesService.ranges import range_geometry
+
+        geom = range_geometry(details.get("scientific"))
         implies.update({
             "species": details.get("scientific"),
             "region": (
                 _region(details.get("latitude_band"))
+                or (
+                    [geom["geometry"]["lat_min"], geom["geometry"]["lat_max"]]
+                    if geom and geom["kind"] == "band"
+                    else None
+                )
                 or tree_range(details.get("scientific"))
                 or context.get("region")
             ),
             "time": _time_from_details(details, context),
             "notes": details.get("label_ru") or details.get("scientific"),
         })
+        # Полигонный ареал индикатора (виноградник и т. п.) — в details.zone.
+        if geom and geom["kind"] == "polygon":
+            implies["zone"] = {
+                "kind": "polygon",
+                "geometry": geom["geometry"],
+                "source_table": geom.get("source_table"),
+            }
+
+    elif kind == "sun":
+        band = _region(details.get("latitude_band"))
+        implies.update({
+            "region": band,
+            "notes": (
+                f"солнце: высота {details.get('altitude_deg')}, "
+                f"азимут {details.get('azimuth_deg')}"
+                + (
+                    f", широта ≈{band[0]:g}–{band[1]:g}"
+                    if band
+                    else ""
+                )
+            )[:200],
+        })
+
+    elif kind == "region_code":
+        bbox = details.get("zone_geometry")
+        region = None
+
+        if isinstance(bbox, dict) and bbox.get("coordinates"):
+            ring = bbox["coordinates"][0]
+            lats = [p[1] for p in ring]
+            lons = [p[0] for p in ring]
+            region = [min(lats), max(lats), min(lons), max(lons)]
+
+        implies.update({
+            "region": region or _region(details.get("bbox")),
+            "notes": (
+                f"{details.get('subject') or 'регион'}: "
+                f"{details.get('region_code') or details.get('postal_code') or ''}"
+            ),
+        })
+
+    elif kind == "architecture":
+        zone = details.get("zone") or {}
+        band = zone.get("geometry") if isinstance(zone, dict) else None
+        implies.update({
+            "region": (
+                [band["lat_min"], band["lat_max"]]
+                if isinstance(band, dict)
+                and "lat_min" in band and "lat_max" in band
+                else context.get("region")
+            ),
+            "notes": zone.get("label") if isinstance(zone, dict) else None,
+        })
+
+    elif kind in ("water", "ice"):
+        # Tier 2 (4.4 вода, 4.3 лёд): зона уже в details.zone или
+        # implies.zone; region — из полосы/полигона канала.
+        zone = details.get("zone") or {}
+        band = zone.get("geometry") if isinstance(zone, dict) else None
+        implies.update({
+            "region": (
+                [band["lat_min"], band["lat_max"]]
+                if isinstance(band, dict)
+                and "lat_min" in band and "lat_max" in band
+                else _region(details.get("latitude_band"))
+                or context.get("region")
+            ),
+            "notes": zone.get("label") if isinstance(zone, dict) else (
+                "вода подтверждена маской и цветом"
+                if kind == "water"
+                else "лёд на воде"
+            ),
+        })
+        if isinstance(zone, dict) and zone.get("kind"):
+            implies["zone"] = zone
 
     elif kind == "historical_remnant":
         implies.update({
@@ -390,8 +492,37 @@ def _implies(
 
     elif kind == "sound_event":
         implies.update({
-            "notes": details.get("sound_kind") or "звук",
+            "region": context.get("region"),
+            "notes": (
+                f"звук: {details.get('label') or ''}"
+            ),
         })
+
+    elif kind in ("signage", "infrastructure", "agro", "church", "clothing"):
+        zone = details.get("zone") or {}
+        band = zone.get("geometry") if isinstance(zone, dict) else None
+        region = None
+
+        if isinstance(band, dict):
+            if "lat" in band and "lon" in band:
+                implies.update({
+                    "lat": band["lat"],
+                    "lon": band["lon"],
+                    "region": [band["lat"] - 0.05, band["lat"] + 0.05],
+                })
+            elif "lat_min" in band and "lat_max" in band:
+                region = [band["lat_min"], band["lat_max"]]
+                if "lon_min" in band and "lon_max" in band:
+                    region.extend([band["lon_min"], band["lon_max"]])
+
+        implies.update({
+            "region": region or context.get("region"),
+            "time": zone.get("time_window") if isinstance(zone, dict) else None,
+            "notes": zone.get("label") if isinstance(zone, dict) else None,
+        })
+
+        if isinstance(zone, dict) and zone.get("kind"):
+            implies["zone"] = zone
 
     elif kind == "audio_profile":
         implies.update({

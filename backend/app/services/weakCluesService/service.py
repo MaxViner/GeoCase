@@ -13,10 +13,13 @@ from app.services.weakCluesService import (
     aggregation,
     birdnet,
     infrastructure,
+    landcover,
     phenology,
     site_clues,
+    snow_ice,
+    sound_bio,
+    relief,
 )
-
 
 STACK_READING_KEYS = (
     "stacked_readings",
@@ -45,11 +48,25 @@ def collect_weak_clues(
     clues: list[dict] = []
 
     clues.extend(_phenology_clues(visual, created_at, duration))
+    clues.extend(_bloom_clues(visual, created_at, duration))
     clues.extend(_bird_clues(audio, duration))
     clues.extend(_km_post_clues(visual, duration))
     clues.extend(_road_noise_clues(audio, duration))
     clues.extend(_sun_clues(visual, duration))
     clues.extend(_site_clues(visual, duration))
+
+    # Tier 2 (TZ 4.1–4.5): лёд, покров, биоиндикаторы, рельеф.
+    clues.extend(_ice_clues(visual, created_at, duration))
+    clues.extend(_landcover_clues(visual, duration))
+    clues.extend(_relief_clues(visual, duration))
+    clues.extend(_sound_bio_clues(audio, visual, created_at, duration))
+
+    # Tier 3 (TZ 5.1–5.5): знаки, инфраструктура, агро, храмы, одежда.
+    clues.extend(_signage_clues(visual, duration))
+    clues.extend(_infra_clues(visual, duration))
+    clues.extend(_agro_clues(visual, duration))
+    clues.extend(_church_clues(stages, visual, created_at, duration))
+    clues.extend(_clothing_clues(visual, created_at, duration))
 
     return [
         item
@@ -115,6 +132,103 @@ def _phenology_clues(
 
     if conflict:
         clues.append(conflict)
+
+    return clues
+
+
+def _flower_shares(visual: dict) -> dict:
+    """Медианные доли цветочных масок по кадрам (или из метрик)."""
+
+    import statistics
+
+    keys = ("flower_white", "flower_yellow", "flower_pink")
+    frames = visual.get("frames") or []
+    shares: dict = {}
+
+    for key in keys:
+        values = [
+            float(frame["metrics"][key])
+            for frame in frames
+            if isinstance(frame, dict)
+            and isinstance(frame.get("metrics"), dict)
+            and frame["metrics"].get(key) is not None
+        ]
+
+        if values:
+            shares[key] = statistics.median(values)
+
+        else:
+            metrics = visual.get("metrics") or {}
+            value = metrics.get(key)
+
+            if value is not None:
+                shares[key] = float(value)
+
+    return shares
+
+
+def _bloom_clues(
+    visual: dict,
+    created_at,
+    duration: float,
+) -> list[dict]:
+    """Видовые фено-улики по цветочным маскам (ТЗ 3.3).
+
+    Белая/жёлтая/розовая масса цветов + дата → узкая curve-зона
+    по фенотаблице видов. Сильнее сужает широту, чем общая фаза.
+    """
+
+    shares = _flower_shares(visual)
+
+    if not shares:
+        return []
+
+    from app.services.weakCluesService.pheno_species import (
+        bloom_hint_from_metrics,
+        species_curve_zone,
+    )
+
+    hints = bloom_hint_from_metrics(shares, created_at)
+    clues: list[dict] = []
+
+    for hint in hints:
+        zone = species_curve_zone(
+            hint["species"],
+            hint["phase"],
+            created_at,
+            confidence=hint["confidence"],
+        )
+
+        if not zone:
+            continue
+
+        clues.append({
+            "kind": "phenology",
+            "label": f"Цветение: {hint['label_ru']}",
+            "text": (
+                f"{hint['label_ru']}, фаза {hint['phase']}: "
+                f"широта {zone['geometry']['band']['lat_min']:g}–"
+                f"{zone['geometry']['band']['lat_max']:g}°"
+            ),
+            "confidence": hint["confidence"],
+            "country_hints": {"RU": 0.5},
+            "start": 0.0,
+            "end": float(duration),
+            "artifact": None,
+            "frame_artifact": None,
+            "details": {
+                "origin": "bloom",
+                "species": hint["species"],
+                "phase": hint["phase"],
+                "flower_shares": shares,
+                "zone": zone,
+                "latitude_band": [
+                    zone["geometry"]["band"]["lat_min"],
+                    zone["geometry"]["band"]["lat_max"],
+                ],
+                "date_window": zone["time_window"],
+            },
+        })
 
     return clues
 
@@ -212,6 +326,7 @@ def _sun_clues(
         return []
 
     latitude = sun.get("latitude_hint")
+    created_at = sun.get("date") or sun.get("created_at")
     text = "Солнце/тени:"
 
     if azimuth is not None:
@@ -223,6 +338,48 @@ def _sun_clues(
     if latitude is not None:
         text += f", широта ≈{float(latitude):.1f}°"
 
+    # P1 (TZ 3.1): обратная задача — высота + азимут + дата → полоса
+    # широт. Зона заводится только когда есть высота: без неё решение
+    # неединственно. Обратная задача требует азимут СОЛНЦА; если дана
+    # только тень, переводим (sun = shadow + 180).
+    zone = None
+    sun_azimuth = azimuth
+
+    if sun_azimuth is None and sun.get("shadow_azimuth_deg") is not None:
+        try:
+            sun_azimuth = (float(sun.get("shadow_azimuth_deg")) + 180.0) % 360.0
+        except (TypeError, ValueError):
+            sun_azimuth = None
+
+    if altitude is not None:
+        from app.services.weakCluesService.solar import sun_zone
+
+        zone = sun_zone(created_at, altitude, sun_azimuth)
+
+    details = {
+        "azimuth_deg": azimuth,
+        "altitude_deg": altitude,
+        "latitude_hint": latitude,
+        "origin": "sun",
+    }
+
+    # Азимут тени — для финальной азимут-проверки кандидатов
+    # (ТЗ 6.10): solar.azimuth_consistency(road_azimuth, shadow).
+    if azimuth is not None:
+        try:
+            details["shadow_azimuth_deg"] = round(
+                (float(azimuth) + 180.0) % 360.0, 1
+            )
+        except (TypeError, ValueError):
+            pass
+
+    if zone:
+        details["zone"] = zone
+        details["latitude_band"] = [
+            zone["geometry"]["lat_min"],
+            zone["geometry"]["lat_max"],
+        ]
+
     return [{
         "kind": "sun",
         "label": "Положение солнца",
@@ -233,12 +390,7 @@ def _sun_clues(
         "end": float(duration),
         "artifact": None,
         "frame_artifact": None,
-        "details": {
-            "azimuth_deg": azimuth,
-            "altitude_deg": altitude,
-            "latitude_hint": latitude,
-            "origin": "sun",
-        },
+        "details": details,
     }]
 
 
@@ -256,6 +408,411 @@ def _site_clues(
     return site_clues.clues_from_geo(
         visual.get("unique_geo_clues") or [],
         duration,
+    )
+
+
+def _ice_clues(
+    visual: dict,
+    created_at,
+    duration: float,
+) -> list[dict]:
+    """4.3 Снег/лёд: метрика ice + жёсткий конфликт лето → zone_conflict."""
+
+    frames = visual.get("frames") or []
+    if not frames:
+        return []
+
+    # Берём среднюю метрику ice по всем кадрам.
+    total_ice = 0.0
+    total_snow = 0.0
+    count = 0
+
+    for frame in frames:
+        metrics = (frame.get("metrics") or {})
+        total_ice += float(metrics.get("ice") or 0.0)
+        total_snow += float(metrics.get("snow") or 0.0)
+        count += 1
+
+    if count == 0:
+        return []
+
+    avg_ice = total_ice / count
+    avg_snow = total_snow / count
+
+    # Конфликт: лёд/снег + летняя дата → hard zone_conflict.
+    from app.services.weakCluesService.snow_ice import (
+        ice_summer_conflict,
+        ice_zone,
+        has_ice,
+        has_snow,
+    )
+
+    conflict = ice_summer_conflict({"ice": avg_ice, "snow": avg_snow}, created_at)
+
+    if conflict:
+        return [{
+            "kind": "ice",
+            "label": conflict["label"],
+            "text": f"Конфликт: {conflict['label']} (лёд/снег + летняя дата)",
+            "confidence": conflict["confidence"],
+            "country_hints": {},
+            "start": 0.0,
+            "end": float(duration),
+            "artifact": None,
+            "frame_artifact": None,
+            "details": {
+                "origin": "ice_snow",
+                "zone": conflict,
+                "avg_ice": round(avg_ice, 1),
+                "avg_snow": round(avg_snow, 1),
+            },
+        }]
+
+    # Мягкая зона льда (вне лета).
+    if has_ice({"ice": avg_ice}):
+        zone = ice_zone({"ice": avg_ice}, created_at)
+
+        if zone:
+            return [{
+                "kind": "ice",
+                "label": zone.get("label", "Лёд на воде"),
+                "text": f"Лёд на воде: ≈{avg_ice:.1f}% площади (сезонный)",
+                "confidence": 0.5,
+                "country_hints": {},
+                "start": 0.0,
+                "end": float(duration),
+                "artifact": None,
+                "frame_artifact": None,
+                "details": {
+                    "origin": "ice_snow",
+                    "zone": zone,
+                    "avg_ice": round(avg_ice, 1),
+                    "avg_snow": round(avg_snow, 1),
+                },
+            }]
+
+    return []
+
+
+def _landcover_clues(
+    visual: dict,
+    duration: float,
+) -> list[dict]:
+    """4.1 Ландшафт ∩ покров: классы покрова со сцены → zone."""
+
+    landscape = visual.get("landscape") or []
+    frames = visual.get("frames") or []
+
+    if not landscape and not frames:
+        return []
+
+    # Собираем метрики по всем кадрам (средние).
+    metrics: dict[str, float] = {}
+    for frame in frames:
+        fm = frame.get("metrics") or {}
+        for k, v in fm.items():
+            if isinstance(v, (int, float)):
+                metrics[k] = metrics.get(k, 0.0) + float(v)
+
+    if metrics:
+        for k in metrics:
+            metrics[k] = round(metrics[k] / len(frames), 1)
+
+    from app.services.weakCluesService.landcover import landcover_zone
+
+    zone = landcover_zone(
+        labels=landscape,
+        metrics=metrics,
+        confidence=0.5,
+    )
+
+    if not zone:
+        return []
+
+    return [{
+        "kind": "water",
+        "label": zone["label"],
+        "text": f"Покров: {zone['implies'].get('notes', '')}",
+        "confidence": zone["confidence"],
+        "country_hints": {},
+        "start": 0.0,
+        "end": float(duration),
+        "artifact": None,
+        "frame_artifact": None,
+        "details": {
+            "origin": "landcover",
+            "zone": zone,
+            "landscape": landscape,
+        },
+    }]
+
+
+def _relief_clues(
+    visual: dict,
+    duration: float,
+) -> list[dict]:
+    """4.2 Рельеф: плоский горизонт → зона равнинного рельефа."""
+
+    frames = visual.get("frames") or []
+    if not frames:
+        return []
+
+    metrics: dict[str, float] = {}
+    for frame in frames:
+        fm = frame.get("metrics") or {}
+        for k, v in fm.items():
+            if isinstance(v, (int, float)):
+                metrics[k] = metrics.get(k, 0.0) + float(v)
+
+    if metrics:
+        for k in metrics:
+            metrics[k] = round(metrics[k] / len(frames), 1)
+
+    from app.services.weakCluesService.relief import relief_zone
+
+    zone = relief_zone(
+        metrics,
+        scene_classes=visual.get("landscape") or [],
+    )
+
+    if not zone:
+        return []
+
+    return [{
+        "kind": "terrain",
+        "label": zone["label"],
+        "text": f"Рельеф: {zone['implies'].get('notes', '')}",
+        "confidence": zone["confidence"],
+        "country_hints": {},
+        "start": 0.0,
+        "end": float(duration),
+        "artifact": None,
+        "frame_artifact": None,
+        "details": {
+            "origin": "relief",
+            "zone": zone,
+        },
+    }]
+
+
+def _sound_bio_clues(
+    audio: dict,
+    visual: dict,
+    created_at,
+    duration: float,
+) -> list[dict]:
+    """4.5 Звук-биоиндикаторы: детекции → зона с воротами по сцене."""
+
+    from datetime import date
+
+    events = audio.get("sound_events") or []
+
+    if not events:
+        return []
+
+    # Определяем месяц съёмки.
+    month = None
+    if isinstance(created_at, str):
+        try:
+            month = date.fromisoformat(created_at[:10]).month
+        except (ValueError, TypeError):
+            pass
+
+    landscape = visual.get("landscape") or []
+
+    from app.services.weakCluesService.sound_bio import (
+        bio_zones_from_sounds,
+    )
+
+    zones, rejected = bio_zones_from_sounds(
+        events,
+        month=month,
+        scene_classes=landscape,
+    )
+
+    clues = []
+
+    for zone in zones:
+        clues.append({
+            "kind": "sound",
+            "label": zone["label"],
+            "text": zone["implies"].get("notes", zone["label"]),
+            "confidence": zone["confidence"],
+            "country_hints": {},
+            "start": 0.0,
+            "end": float(duration),
+            "artifact": None,
+            "frame_artifact": None,
+            "details": {
+                "origin": "sound_bio",
+                "zone": zone,
+            },
+        })
+
+    return clues
+
+
+def _geo_labels(visual: dict, clue_type: str) -> list[str]:
+    """Метки детектора заданного типа из сводки гео-улик."""
+
+    labels: list[str] = []
+
+    for item in visual.get("unique_geo_clues") or []:
+        if not isinstance(item, dict):
+            continue
+
+        if str(item.get("type") or "") != clue_type:
+            continue
+
+        label = str(item.get("label") or "")
+
+        if label:
+            labels.append(label)
+
+    return labels
+
+
+def _zone_clues(kind: str, zones, duration: float, origin: str) -> list[dict]:
+    """Список zone-словарей → улики контрактного вида."""
+
+    clues = []
+
+    for zone in zones or []:
+        if not isinstance(zone, dict):
+            continue
+
+        clues.append({
+            "kind": kind,
+            "label": zone.get("label") or kind,
+            "text": (zone.get("implies") or {}).get("notes") or zone.get("label") or kind,
+            "confidence": float(zone.get("confidence") or 0.0),
+            "country_hints": {},
+            "start": 0.0,
+            "end": float(duration),
+            "artifact": None,
+            "frame_artifact": None,
+            "details": {
+                "origin": origin,
+                "zone": zone,
+            },
+        })
+
+    return clues
+
+
+def _localization_center(stages: dict) -> tuple | None:
+    """Координаты лучшего кандидата/центра карты (для point-каналов)."""
+
+    result = (stages.get("map_localization") or {}).get("result") or {}
+
+    coords = result.get("coordinates")
+
+    if isinstance(coords, dict):
+        lat = coords.get("lat")
+        lon = coords.get("lon")
+
+        if lat is not None and lon is not None:
+            try:
+                return (float(lat), float(lon))
+            except (TypeError, ValueError):
+                pass
+
+    best = None
+
+    for cand in result.get("candidates") or []:
+        if not isinstance(cand, dict):
+            continue
+
+        try:
+            lat = float(cand.get("lat"))
+            lon = float(cand.get("lon"))
+        except (TypeError, ValueError):
+            continue
+
+        conf = float(cand.get("confidence") or 0.0)
+
+        if best is None or conf > best[0]:
+            best = (conf, (lat, lon))
+
+    return best[1] if best else None
+
+
+def _signage_clues(visual: dict, duration: float) -> list[dict]:
+    """5.1 Стили знаков → band-зоны страна/регион."""
+
+    from app.services.weakCluesService.signage import sign_zones
+
+    labels = _geo_labels(visual, "signage")
+
+    return _zone_clues("signage", sign_zones(labels), duration, "signage")
+
+
+def _infra_clues(visual: dict, duration: float) -> list[dict]:
+    """5.2 Признаки инфраструктуры → пояса."""
+
+    from app.services.weakCluesService.infra_belts import infrastructure_zones
+
+    labels = _geo_labels(visual, "infrastructure")
+
+    return _zone_clues(
+        "infrastructure",
+        infrastructure_zones(labels),
+        duration,
+        "infrastructure",
+    )
+
+
+def _agro_clues(visual: dict, duration: float) -> list[dict]:
+    """5.3 Агропейзаж → band-зоны."""
+
+    from app.services.weakCluesService.agro import agro_zones
+
+    labels = _geo_labels(visual, "agro_pattern")
+
+    return _zone_clues("agro", agro_zones(labels), duration, "agro")
+
+
+def _church_clues(
+    stages: dict,
+    visual: dict,
+    created_at,
+    duration: float,
+) -> list[dict]:
+    """5.4 Храмы: метки стиля + центр candidates → point-зона.
+
+    Сеть здесь не зовём (принцип collect_weak_clues): Overpass-
+    подтверждение датировкой живёт в churches._overpass_churches
+    и вызывается сетевыми стадиями. Без координат канала нет.
+    """
+
+    from app.services.weakCluesService.churches import churches_zone
+
+    labels = _geo_labels(visual, "church")
+
+    if not labels:
+        return []
+
+    zone = churches_zone(
+        labels=labels,
+        center=_localization_center(stages),
+        created_at=created_at,
+    )
+
+    return _zone_clues("church", [zone] if zone else [], duration, "church")
+
+
+def _clothing_clues(visual: dict, created_at, duration: float) -> list[dict]:
+    """5.5 Одежда → температурная полоса × сезонное окно."""
+
+    from app.services.weakCluesService.clothing import clothing_zones
+
+    labels = _geo_labels(visual, "clothing")
+
+    return _zone_clues(
+        "clothing",
+        clothing_zones(labels, created_at),
+        duration,
+        "clothing",
     )
 
 

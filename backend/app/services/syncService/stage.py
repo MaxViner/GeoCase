@@ -140,6 +140,13 @@ def funnel_snapshot(stage: str | None, engine: dict) -> dict:
         "bbox": funnel.get("bbox"),
         "narrowed": bool(funnel.get("narrowed")),
         "note": funnel.get("note") or "",
+        # P0 (TZ_ZONE_CHANNELS §2): площадь пересечения зон и отбраковка.
+        "zone_area_km2": funnel.get("zone_area_km2"),
+        "prior_zone_area_km2": funnel.get("prior_zone_area_km2"),
+        "zone_active": funnel.get("zone_active"),
+        "zone_rejected": funnel.get("zone_rejected"),
+        "zone_narrowed": bool(funnel.get("zone_narrowed")),
+        "zone_rejections": funnel.get("zone_rejections") or [],
         "top_hypotheses": [
             item.get("id")
             for item in (engine.get("hypotheses") or [])[:3]

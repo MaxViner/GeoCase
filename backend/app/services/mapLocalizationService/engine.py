@@ -47,6 +47,43 @@ RESOLUTION_LABELS = {
 }
 
 
+def _geojson_bbox(geometry) -> list[float] | None:
+    """bbox [w, s, e, n] из GeoJSON Polygon/MultiPolygon."""
+
+    if not isinstance(geometry, dict):
+        return None
+
+    coordinates = geometry.get("coordinates")
+
+    if not coordinates:
+        return None
+
+    points: list[tuple[float, float]] = []
+
+    def walk(node) -> None:
+        if isinstance(node, (list, tuple)):
+            if (
+                len(node) >= 2
+                and isinstance(node[0], (int, float))
+                and isinstance(node[1], (int, float))
+            ):
+                points.append((float(node[0]), float(node[1])))
+                return
+
+            for child in node:
+                walk(child)
+
+    walk(coordinates)
+
+    if not points:
+        return None
+
+    xs = [point[0] for point in points]
+    ys = [point[1] for point in points]
+
+    return [min(xs), min(ys), max(xs), max(ys)]
+
+
 def localize(
     values: dict,
     geo: dict | None = None,
@@ -71,6 +108,9 @@ def localize(
         bbox_of(item) for item in (values.get("exclude_areas") or [])
     ]
     excluded = [item for item in excluded if item]
+
+    zone_geometry = values.get("zone_geometry")
+    zone_bbox = _geojson_bbox(zone_geometry)
 
     # 1. Сужение рамки: административная граница, затем полоса широт.
     area = list(frame) if frame else None
@@ -98,6 +138,25 @@ def localize(
                 "область оставлена по полосе, регион показан отдельно."
             )
             steps.append({"kind": "region_outside", "bbox": region_bbox})
+
+    if zone_bbox:
+        narrowed = intersect(area, zone_bbox) if area else zone_bbox
+
+        if narrowed:
+            area = narrowed
+            steps.append({"kind": "zone_intersection", "bbox": narrowed})
+        else:
+            conflicts.append({
+                "kind": "zone_area",
+                "detail": (
+                    "Пересечение зон не совпало с текущей областью: "
+                    "зоны показаны отдельным слоем, область не сужена."
+                ),
+            })
+            degradations.append(
+                "Зоны противоречат априорной области: область оставлена "
+                "по рамке, пересечение зон показано отдельно."
+            )
 
     band = latitude_band(values.get("latitude_band"))
 
@@ -217,6 +276,8 @@ def localize(
         region_bbox=region_bbox,
         clusters=values.get("clusters") or [],
         resolution=resolution,
+        zone_geometry=zone_geometry,
+        zone_area=values.get("zone_area_km2"),
     )
 
     return {
@@ -636,6 +697,8 @@ def _geojson(
     region_bbox,
     clusters,
     resolution: str,
+    zone_geometry=None,
+    zone_area=None,
 ) -> dict:
     features: list[dict] = []
 
@@ -655,6 +718,17 @@ def _geojson(
             layer="region",
             properties={"label": "Граница упомянутого региона"},
         ))
+
+    if zone_geometry:
+        features.append({
+            "type": "Feature",
+            "geometry": zone_geometry,
+            "properties": {
+                "layer": "zone_intersection",
+                "label": "Пересечение зон",
+                "area_km2": zone_area,
+            },
+        })
 
     for item in bands:
         features.append(_polygon(

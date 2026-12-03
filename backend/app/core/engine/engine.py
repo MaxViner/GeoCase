@@ -1169,6 +1169,8 @@ def evaluate(evidence: list[dict], context: dict) -> dict:
         note_parts.append("сужение")
     note = "; ".join(note_parts) if note_parts else ""
 
+    zone = result.get("zone") or {}
+
     result["funnel"] = {
         "band_width_km": band_width_km,
         "prior_band_width_km": prior_band_width_km,
@@ -1177,6 +1179,14 @@ def evaluate(evidence: list[dict], context: dict) -> dict:
         "bbox": top_bbox,
         "narrowed": narrowed,
         "note": note,
+        # P0 (TZ_ZONE_CHANNELS §2): площадь пересечения зон и строки
+        # отбраковки рядом со старой метрикой полосы.
+        "zone_area_km2": zone.get("zone_area_km2"),
+        "prior_zone_area_km2": zone.get("prior_zone_area_km2"),
+        "zone_active": zone.get("zone_active"),
+        "zone_rejected": zone.get("zone_rejected"),
+        "zone_narrowed": zone.get("zone_narrowed"),
+        "zone_rejections": zone.get("zone_rejections") or [],
     }
 
     return result
@@ -1365,8 +1375,18 @@ def fallback_priors(context: dict) -> list[dict]:
     return priors
 
 
-def score(hypo: dict, evidence: list[dict]) -> dict:
-    """LL(H) по ортогональным группам с блокировкой чужих кластеров."""
+def score(
+    hypo: dict,
+    evidence: list[dict],
+    zone_state: dict | None = None,
+    context: dict | None = None,
+) -> dict:
+    """LL(H) по ортогональным группам с блокировкой чужих кластеров.
+
+    ``zone_state`` — необязательный результат ``zone.resolver.resolve``:
+    если он передан, к LL добавляется мягкий вклад зон. Прямой вызов
+    ``score(hypo, evidence)`` сохраняет прежнее поведение.
+    """
 
     cluster_id = hypo.get("cluster_id")
     ll = math.log(max(0.01, _number(hypo.get("prior_odds"), 0.1)))
@@ -1501,6 +1521,32 @@ def score(hypo: dict, evidence: list[dict]) -> dict:
                 "conflict": conflict,
             })
 
+    zone_info = None
+
+    if zone_state:
+        from app.core.zone.resolver import zone_ll
+
+        zone_value, zone_info = zone_ll(
+            _bbox(hypo.get("bbox") or hypo.get("region")),
+            zone_state,
+            context,
+            hypo_time=hypo.get("time"),
+        )
+
+        if zone_info is not None:
+            ll += zone_value
+            contributions.append({
+                "group": "zone",
+                "llr": round(zone_value, 3),
+                "type": "zone",
+                "zone": zone_info,
+            })
+
+            if zone_value < 0:
+                contradict.append(
+                    "зона: гипотеза вне пересечения активных зон"
+                )
+
     probability = 1.0 / (1.0 + math.exp(-ll))
 
     return {
@@ -1510,6 +1556,7 @@ def score(hypo: dict, evidence: list[dict]) -> dict:
         "contradict": contradict,
         "contributions": contributions,
         "conflicts": conflicts,
+        "zone": zone_info,
     }
 
 
@@ -1614,6 +1661,17 @@ def run(evidence: list[dict], context: dict | None = None) -> dict:
         for item in derive_composite(items)
     ]
 
+    # P0 (TZ_ZONE_CHANNELS §2): собрать зоны и пересечь их до оценки
+    # гипотез. Пустая область не отдаётся: резолвер оставляет априор и
+    # возвращает строку отбраковки.
+    from app.core.zone.resolver import (
+        build_zones,
+        resolve as resolve_zones,
+        snapshot as zone_snapshot,
+    )
+
+    zone_state = resolve_zones(build_zones(items, context), context)
+
     seeds = _seeds(items, context) if items else []
     used_priors = not seeds
     used_geometry = False
@@ -1636,7 +1694,12 @@ def run(evidence: list[dict], context: dict | None = None) -> dict:
     scored = []
 
     for seed in seeds:
-        result = score(seed, items)
+        seed_zones = (
+            None
+            if seed.get("rule_id") in ("P0", "P1")
+            else zone_state
+        )
+        result = score(seed, items, seed_zones, context)
         cluster_id = seed.get("cluster_id")
         missing = _missing_for(cluster_id, items)
         source = seed.get("_evidence")
@@ -1671,6 +1734,8 @@ def run(evidence: list[dict], context: dict | None = None) -> dict:
             source,
             extra_points=seed.get("_extra_points"),
             bbox=bbox,
+            zones=zone_state.get("active") or [],
+            intersection=zone_state.get("geometry"),
         )
         conflicts = list(result["conflicts"])
         evidence_details = (source or {}).get("details") or {}
@@ -1703,6 +1768,7 @@ def run(evidence: list[dict], context: dict | None = None) -> dict:
             "bbox": bbox,
             "time": seed.get("time"),
             "geometry": geometry,
+            "zone": result.get("zone"),
             "narrowed": band["narrowed"],
             "band_label": band["label"],
             "top1_eligible": _top1_eligible(seed),
@@ -1783,6 +1849,7 @@ def run(evidence: list[dict], context: dict | None = None) -> dict:
         "hypotheses": selected,
         "no_data_rationale": rationale,
         "confidence_label": "оценка уверенности движка",
+        "zone": zone_snapshot(zone_state),
         "date_window": (
             [capture_window[0].isoformat(), capture_window[1].isoformat()]
             if capture_window
@@ -1849,8 +1916,16 @@ def _band_info(region, context: dict, bbox=None) -> dict:
     }
 
 
-def _geometry(region, time_window, source, extra_points=None, bbox=None) -> dict:
-    """Геометрия гипотезы: регион → полоса → точки-кандидаты."""
+def _geometry(
+    region,
+    time_window,
+    source,
+    extra_points=None,
+    bbox=None,
+    zones=None,
+    intersection=None,
+) -> dict:
+    """Геометрия гипотезы: регион → полоса → зоны → точки-кандидаты."""
 
     points = list(extra_points) if extra_points else []
 
@@ -1874,6 +1949,8 @@ def _geometry(region, time_window, source, extra_points=None, bbox=None) -> dict
         "bbox": bbox,
         "time": list(time_window) if time_window else None,
         "points": points,
+        "zones": list(zones or []),
+        "intersection": intersection,
     }
 
 

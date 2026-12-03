@@ -163,6 +163,47 @@ def render_hypothesis(hypothesis: dict, index: int) -> str:
     return "\n".join(lines)
 
 
+def _zone_lines(zone: dict) -> list[str]:
+    """Строки пересечения зон и отбраковки (TZ_ZONE_CHANNELS §1-2)."""
+
+    if not isinstance(zone, dict):
+        return []
+
+    lines: list[str] = []
+    area = zone.get("zone_area_km2")
+
+    if area is not None:
+        try:
+            text = f"Пересечение зон: {float(area):.0f} км²"
+        except (TypeError, ValueError):
+            text = f"Пересечение зон: {area} км²"
+
+        prior = zone.get("prior_zone_area_km2")
+
+        if prior is not None:
+            try:
+                text += f" (априор {float(prior):.0f} км²)"
+            except (TypeError, ValueError):
+                text += f" (априор {prior} км²)"
+
+        text += f"; активных зон: {zone.get('zone_active') or 0}"
+        lines.append(text)
+
+    for item in zone.get("zone_rejections") or []:
+        if not isinstance(item, dict):
+            continue
+
+        sources = [
+            str(source) for source in (item.get("sources") or [])
+            if source
+        ]
+        message = str(item.get("message") or "зона не заведена")
+        suffix = f" ({', '.join(sources[:4])})" if sources else ""
+        lines.append(f"Отбраковано зон: {message}{suffix}")
+
+    return lines
+
+
 def conclusion_lines(result: dict) -> list[str]:
     hypotheses = result.get("hypotheses") or []
     lines = []
@@ -199,6 +240,12 @@ def conclusion_lines(result: dict) -> list[str]:
         lines.append(
             f"Окно даты съёмки: {date_window[0]}…{date_window[1]}"
         )
+
+    zone_lines = _zone_lines(result.get("zone") or {})
+
+    if zone_lines:
+        lines.extend(zone_lines)
+        lines.append("")
 
     # Приоритеты районов (когда есть архетипы-кандидаты).
     priorities = result.get("region_priorities") or {}

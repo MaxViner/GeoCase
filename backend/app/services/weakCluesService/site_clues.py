@@ -20,6 +20,15 @@ TYPE_TO_CLUE = {
     "road_shape": "road_shape",
     "flora": "flora",
     "terrain_trace": "historical_remnant",
+    "crop_indicator": "tree_species",
+}
+
+# Метка индикатора культуры → латинское имя вида (для range_geometry).
+CROP_SCIENTIFIC = {
+    "vineyard rows": "Vitis vinifera",
+    "sunflower field": "Helianthus annuus",
+    "flax field": "Linum usitatissimum",
+    "rye field": "Secale cereale",
 }
 
 # Отдельные подписи с повышенной ценностью: они несут конкретный
@@ -45,6 +54,7 @@ def clues_from_geo(
 
     result = []
     seen: set[str] = set()
+    building_labels: list[str] = []
 
     for item in unique_geo_clues or []:
         if not isinstance(item, dict):
@@ -70,10 +80,31 @@ def clues_from_geo(
 
         seen.add(key)
 
+        # Собираем строительные метки для архитектурного пояса.
+        if clue_type == "building_ruin":
+            building_labels.append(str(item.get("label") or ""))
+
         details = dict(LABEL_HINTS.get(label, {}))
         details["origin"] = "geo_clue"
         details["confidence"] = round(confidence, 3)
         details["frame_count"] = int(_number(item.get("frame_count"), 1))
+
+        # Культура-индикатор: вид + polygon-ареал из ranges.
+        if clue_type == "crop_indicator" and label in CROP_SCIENTIFIC:
+            scientific = CROP_SCIENTIFIC[label]
+            details["scientific"] = scientific
+            details["label_ru"] = item.get("label_ru") or label
+
+            from app.services.weakCluesService.ranges import range_geometry
+
+            geom = range_geometry(scientific)
+
+            if geom:
+                details["zone"] = {
+                    "kind": geom["kind"],
+                    "geometry": geom["geometry"],
+                    "source_table": geom.get("source_table"),
+                }
 
         result.append({
             "kind": kind,
@@ -91,6 +122,34 @@ def clues_from_geo(
             "frame_artifact": None,
             "details": details,
         })
+
+    # P1 (TZ 3.5): архитектурный пояс из строительных меток.
+    if building_labels:
+        from app.services.weakCluesService.architecture import architecture_zone
+
+        zone = architecture_zone(building_labels)
+
+        if zone:
+            result.append({
+                "kind": "architecture",
+                "label": zone["label"],
+                "text": (
+                    f"{zone['label']}: широта "
+                    f"{zone['geometry']['lat_min']:g}–"
+                    f"{zone['geometry']['lat_max']:g}°"
+                ),
+                "confidence": zone["confidence"],
+                "country_hints": {"RU": 0.3},
+                "start": 0.0,
+                "end": duration,
+                "artifact": None,
+                "frame_artifact": None,
+                "details": {
+                    "origin": "architecture",
+                    "zone": zone,
+                    "styles": building_labels,
+                },
+            })
 
     return result
 
