@@ -25,6 +25,10 @@ from app.utils.observations import observation
 from app.utils.timecodes import numeric_time
 
 
+# ТЗ 5.4 и P1: «здание вообще», «дом», «стена», «забор» и «столб» —
+# это текстуры сцены, а не резолвимые зацепки. В панель «Главные
+# зацепки» попадают только конкретные ориентиры, которые можно
+# сопоставить с картой или каталогом.
 LANDMARK_LABELS = {
     "church",
     "temple",
@@ -32,8 +36,6 @@ LANDMARK_LABELS = {
     "tower",
     "skyscraper",
     "castle",
-    "building",
-    "house",
     "bridge",
     "fountain",
     "column",
@@ -73,6 +75,7 @@ def extract_geometry(
 
     ocr = _ocr_by_time(stages)
     objects = _objects_by_time(visual_result)
+    scenes = _scenes_by_time(visual_result)
 
     analyzed = []
 
@@ -95,6 +98,12 @@ def extract_geometry(
             continue
 
         moment = round(float(frame["timestamp"]), 3)
+
+        # ТЗ 5.6: макро-кадры уходят в отдельный поток и не попадают
+        # в «кадры с ориентирами».
+        if (scenes.get(moment) or {}).get("kind") == "macro":
+            continue
+
         geometry = _geometry(path)
 
         if geometry is None:
@@ -196,6 +205,28 @@ def _objects_by_time(visual_result: dict) -> dict:
             for item in frame.get("objects") or []
             if isinstance(item, dict)
         ]
+
+    return collected
+
+
+def _scenes_by_time(visual_result: dict) -> dict:
+    """Разложить классификацию макро/сцена по таймкодам."""
+
+    collected = {}
+
+    for frame in visual_result.get("frames") or []:
+        if not isinstance(frame, dict):
+            continue
+
+        moment = numeric_time(frame.get("timestamp"))
+
+        if moment is None:
+            continue
+
+        scene = frame.get("scene") or {}
+
+        if isinstance(scene, dict):
+            collected[round(moment, 3)] = scene
 
     return collected
 

@@ -254,11 +254,15 @@ def tree_hints_from_metrics(metrics: dict) -> list[str]:
     if birch >= 2:
         hints.append("берёза (светлые стволы), возможно")
 
-    if conifer >= 6 and conifer >= broadleaf * 1.15:
+    # Хвойные и лиственные проверяются отдельно: в смешанном лесу
+    # обе маски могут быть заметны одновременно.
+    if conifer >= 5:
         hints.append("хвойные деревья, возможно")
-    elif broadleaf >= 6 and broadleaf >= conifer * 1.15:
+
+    if broadleaf >= 5:
         hints.append("лиственные деревья, возможно")
-    elif conifer >= 3 and broadleaf >= 3:
+
+    if not hints and conifer >= 3 and broadleaf >= 3:
         hints.append("смешанный лес, возможно")
 
     return hints

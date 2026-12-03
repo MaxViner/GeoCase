@@ -114,8 +114,12 @@ def dominant_terrain(clues: list[dict]) -> str:
     if not clues:
         return "unknown"
 
+    # Синтетические улики приходят с готовым type (вода, транспорт,
+    # флора, фенология), которого может не быть в словаре детектора.
+    # Поэтому сначала берём type улики и только потом словарь.
     counts = Counter(
-        dictionary.clue_type(item.get("label", ""))
+        item.get("type")
+        or dictionary.clue_type(item.get("label", ""))
         for item in clues
     )
 
@@ -126,6 +130,8 @@ def dominant_terrain(clues: list[dict]) -> str:
     natural = counts.get("natural_landmark", 0)
     roadside = counts.get("signage", 0) + counts.get("infrastructure", 0)
     bridge = counts.get("bridge", 0)
+    transport = counts.get("transport", 0)
+    flora = counts.get("flora", 0) + counts.get("phenology", 0)
 
     if industrial and industrial >= max(buildings, natural):
         return "industrial_site"
@@ -136,11 +142,11 @@ def dominant_terrain(clues: list[dict]) -> str:
     if water:
         return "water_edge"
 
-    if natural and natural >= terrain:
-        return "forest_edge"
-
-    if roadside:
+    if transport or roadside:
         return "roadside"
+
+    if flora or (natural and natural >= terrain):
+        return "forest_edge"
 
     if terrain:
         return "rural_landscape"

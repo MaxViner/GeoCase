@@ -15,6 +15,11 @@ from collections import Counter
 
 from app.storage import StorageService
 from app.services import text_sources
+from app.services.visualAnalysisService.validation import (
+    canonical_entity,
+    is_resolvable,
+    strength,
+)
 from app.services.audioService.text import (
     best_sentences,
     keyword_set,
@@ -61,10 +66,13 @@ def extract_summary(
     ocr_text = _ocr_text(stages)
     objects = _objects(stages)
     location_clues = _location_clues(stages)
+    main_clues, texture_clues = _split_clues(location_clues)
+    rejected_clues = _rejected_clues(stages)
     analytical_report = _analytical_report(
         stages,
-        location_clues,
+        main_clues,
         objects,
+        rejected_clues,
     )
 
     if not segments and not ocr_text and not location_clues:
@@ -130,6 +138,9 @@ def extract_summary(
             "conclusions": conclusions,
             "object_topics": objects[:8],
             "location_clues": location_clues,
+            "main_clues": main_clues,
+            "texture_clues": texture_clues,
+            "rejected_clues": rejected_clues,
             "analytical_report": analytical_report,
             "segment_count": len(segments),
             "method": "частотный отбор предложений",
@@ -143,6 +154,13 @@ def extract_summary(
         "conclusions": conclusions,
         "object_topics": objects[:8],
         "location_clues": location_clues,
+        "main_clues": main_clues,
+        "texture_clues": texture_clues,
+        "rejected_clues": rejected_clues,
+        "rejection_lines": [
+            _rejection_line(item)
+            for item in rejected_clues
+        ],
         "analytical_report": analytical_report,
         "segment_count": len(segments),
         "observations": [observation_item],
@@ -220,8 +238,13 @@ def _location_clues(stages: dict) -> list[dict]:
         priority: str,
         source: str,
         timestamps: list,
+        evidence: dict | None = None,
     ) -> None:
-        key = (label, kind)
+        # ТЗ 5.5: одна физическая сущность — одна улика. Ключ —
+        # канонический тип, поэтому «опора ЛЭП» и «металлическая
+        # опора ЛЭП» сливаются в одну запись, а вода/река/ручей —
+        # в один водный объект.
+        key = canonical_entity(label)
         entry = collected.get(key)
 
         if entry is None:
@@ -235,7 +258,12 @@ def _location_clues(stages: dict) -> list[dict]:
                 "description": description,
                 "source": source,
                 "timestamps": [],
+                "evidence": evidence or {},
+                "resolvable": False,
+                "strength": "texture",
             }
+            entry["resolvable"] = is_resolvable(entry)
+            entry["strength"] = strength(entry)
             collected[key] = entry
         else:
             entry["confidence"] = round(
@@ -245,6 +273,9 @@ def _location_clues(stages: dict) -> list[dict]:
 
             if description and not entry["description"]:
                 entry["description"] = description
+
+            entry["resolvable"] = is_resolvable(entry)
+            entry["strength"] = strength(entry)
 
         for value in timestamps:
             if value is None:
@@ -257,6 +288,10 @@ def _location_clues(stages: dict) -> list[dict]:
 
     for frame in visual.get("frames") or []:
         timestamp = frame.get("timestamp")
+
+        # ТЗ 5.3: гео-улики макро-кадров не попадают в Конспект.
+        if (frame.get("scene") or {}).get("kind") == "macro":
+            continue
 
         for clue in frame.get("geo_clues") or []:
             if not isinstance(clue, dict) or not clue.get("label"):
@@ -271,6 +306,7 @@ def _location_clues(stages: dict) -> list[dict]:
                 priority=clue.get("match_priority") or "low",
                 source=clue.get("source") or "detector",
                 timestamps=[timestamp],
+                evidence=clue.get("evidence") or {},
             )
 
     phenology = visual.get("phenology") or {}
@@ -353,39 +389,137 @@ def _location_clues(stages: dict) -> list[dict]:
     )
 
 
+def _split_clues(
+    clues: list[dict],
+) -> tuple[list[dict], list[dict]]:
+    """Разделить резолвимые зацепки и текстуры сцены (ТЗ 5.4)."""
+
+    main = [
+        item
+        for item in clues
+        if item.get("resolvable")
+    ]
+    texture = [
+        item
+        for item in clues
+        if not item.get("resolvable")
+    ]
+
+    return main, texture
+
+
+def _rejected_clues(stages: dict) -> list[dict]:
+    """Строки отбраковки из канала визуальных улик (ТЗ 5.1)."""
+
+    visual = stages.get("visual_analysis", {}).get("result") or {}
+    rejected = list(visual.get("clue_rejections") or [])
+
+    # Если агрегат не сохранён, собираем причины по кадрам.
+    if not rejected:
+        for frame in visual.get("frames") or []:
+            rejected.extend(frame.get("clue_rejections") or [])
+
+    return rejected
+
+
+def _rejection_line(item: dict) -> str:
+    """Человекочитаемая строка отбраковки для отчёта."""
+
+    label = item.get("label_ru") or item.get("label") or "улика"
+    reason = item.get("reason") or "нет объективного подтверждения"
+    moment = item.get("timestamp")
+
+    if moment is None:
+        return f"{label}: {reason}."
+
+    return f"{label} ({float(moment):.1f} с): {reason}."
+
+
 def _analytical_report(
     stages: dict,
     clues: list[dict],
     objects: list[dict],
+    rejected: list[dict] | None = None,
 ) -> dict:
     """Собрать аналитический отчёт поиска места из фактических улик."""
 
     labels = {str(item.get("label") or "") for item in clues}
+    types = {str(item.get("type") or "") for item in clues}
     text = " ".join(
         str(item.get("label_ru") or "") for item in clues
+    ).casefold()
+    text += " " + " ".join(
+        str(item.get("description") or "") for item in clues
     ).casefold()
     text += " " + " ".join(
         str(item.get("label") or "") for item in objects
     ).casefold()
 
-    has_road = "road" in labels or "дорог" in text
+    has_water = (
+        "river or stream" in labels
+        or "water" in types
+        or "вод" in text
+    )
+    has_car = (
+        "car" in labels
+        or "transport" in types
+        or "автомобил" in text
+    )
+    has_birch = "birch" in labels or "берёз" in text
+    has_conifer = "conifers" in labels or "хвойн" in text
+    has_broadleaf = (
+        "broadleaf trees" in labels
+        or "листвен" in text
+    )
+    has_grass = (
+        "grass" in labels
+        or "phenology" in types
+        or "трав" in text
+    )
+    has_path = "path or track" in labels or "тропин" in text
+    has_road = (
+        "road" in labels
+        or "asphalt road or dirt road" in labels
+        or "дорог" in text
+    )
     has_ruin = (
-        "building_ruin" in labels
+        "building_ruin" in types
         or "стен" in text
         or "остат" in text
     )
-    has_trees = "дерев" in text or "tree" in labels
-    has_grass = "трав" in text or "grass" in labels
     has_rock = (
         "камн" in text
         or "земл" in text
         or "rock" in labels
     )
-    has_water = "вод" in text or "water" in labels
     has_field = "поле" in text or "field" in labels
     has_infra = "столб" in text or "забор" in text or "pole" in labels
 
     visible = []
+
+    if has_water:
+        visible.append("река или ручей")
+
+    if has_car:
+        visible.append("автомобиль")
+
+    if has_birch:
+        visible.append("берёза (светлые стволы)")
+
+    if has_conifer:
+        visible.append("хвойные деревья")
+
+    if has_broadleaf:
+        visible.append("лиственные деревья")
+
+    if has_grass:
+        visible.append(
+            "травяной покров: сухая/жёлтая трава, "
+            "прошлогодняя подстилка или отцветающая"
+        )
+
+    if has_path:
+        visible.append("тропинка или колея")
 
     if has_road:
         visible.append("дорога или плотное покрытие")
@@ -393,17 +527,8 @@ def _analytical_report(
     if has_ruin:
         visible.append("остатки строения, стены или кладки")
 
-    if has_trees:
-        visible.append("деревья")
-
-    if has_grass:
-        visible.append("травяной покров")
-
     if has_rock:
         visible.append("камни и открытая земля")
-
-    if has_water:
-        visible.append("водоём или берег")
 
     if has_field:
         visible.append("поле или луг")
@@ -471,6 +596,8 @@ def _analytical_report(
 
     candidate_types = []
 
+    forest = has_birch or has_conifer or has_broadleaf
+
     if has_ruin and has_road:
         candidate_types = [
             "исчезнувшая малодворная деревня у действующей дороги",
@@ -482,15 +609,38 @@ def _analytical_report(
             "заброшенное строение или фундамент",
             "урочище или бывшая деревня без жилой застройки",
         ]
-    elif has_road:
+    elif has_water and forest:
         candidate_types = [
-            "деревня, хутор или придорожная застройка у дороги",
-            "придорожная поляна с хозяйственными следами",
+            "берег реки или ручья в смешанном лесу",
+            "лесная дорога или тропа у воды",
+            "опушка у водоёма с подъездом",
         ]
     elif has_water:
         candidate_types = [
             "берег водоёма или пойма реки",
             "сельское поселение у воды",
+        ]
+    elif has_car and (has_road or has_path):
+        candidate_types = [
+            "лесная дорога или придорожная стоянка",
+            "подъезд к воде или поляне",
+            "придорожная застройка у грунтовки",
+        ]
+    elif forest and (has_road or has_path):
+        candidate_types = [
+            "лесная дорога или тропа в смешанном лесу",
+            "опушка с подъездом и следами стоянки",
+            "берег водоёма в лесной зоне",
+        ]
+    elif has_road or has_path:
+        candidate_types = [
+            "деревня, хутор или придорожная застройка у дороги",
+            "придорожная поляна с хозяйственными следами",
+        ]
+    elif forest:
+        candidate_types = [
+            "лесной массив или опушка",
+            "поляна с тропой и следами стоянки",
         ]
     else:
         candidate_types = [
@@ -533,9 +683,16 @@ def _analytical_report(
         "крупный план дорожного знака или километрового столба",
         "панорама перекрёстка или развилки",
         "общий план дороги с двух направлений",
+        "крупный план берега и направления течения",
+        "характерная группа деревьев или ствол берёзы",
         "крупный план остатков строения, фундамента или кладки",
         "историческая карта с числом дворов",
         "GPS-трек, геометка или координаты в описании видео",
+    ]
+
+    rejection_lines = [
+        _rejection_line(item)
+        for item in (rejected or [])
     ]
 
     return {
@@ -545,6 +702,8 @@ def _analytical_report(
         "candidate_types": candidate_types,
         "verification": verification,
         "helpful_data": helpful_data,
+        "rejection_lines": rejection_lines[:24],
+        "rejected_count": len(rejected or []),
         "clue_count": len(clues),
     }
 

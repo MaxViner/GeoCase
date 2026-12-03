@@ -715,13 +715,6 @@ export default function GhostMapPage() {
                             дороги, Менде и ручные отметки.
                         </p>
                     </div>
-
-                    <Link
-                        to="/"
-                        className="insight-chip insight-chip-button"
-                    >
-                        К анализу видео
-                    </Link>
                 </div>
 
                 {error && <div className="error">{error}</div>}

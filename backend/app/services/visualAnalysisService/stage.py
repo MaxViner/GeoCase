@@ -259,10 +259,11 @@ def extract_visual_analysis(
         frame["objects"] = objects
         frame["segments"] = objects
 
-    # SegFormer и цветовые метрики дают дорогу и остатки строения даже
-    # без тяжёлого детектора. Синтетические улики идут в тот же формат,
-    # поэтому их видят BEV, Конспект и аналитический отчёт.
-    location_clues.merge_into_frames(analyzed)
+    # SegFormer и цветовые метрики дают дорогу, воду, транспорт,
+    # растительность и остатки строения даже без тяжёлого детектора.
+    # Каждая улика проходит пиксельную валидацию, макро-кадры
+    # отбрасываются с причиной (ТЗ 5.1, 5.3, 5.5).
+    clue_merge = location_clues.merge_into_frames(analyzed)
 
     timings["segmentation"] = _elapsed_ms(started)
 
@@ -322,7 +323,18 @@ def extract_visual_analysis(
         frame.pop("path", None)
 
     profile = aggregate_profile(analyzed)
-    unique_objects = segmentation.unique_objects_from_frames(analyzed)
+
+    # Объекты макро-кадров не попадают в сводку: иначе «стена» на
+    # кадре с монетами становится «главной зацепкой». Текстурная
+    # разметка макро-кадра остаётся только в frame["objects"].
+    scene_analyzed = [
+        frame
+        for frame in analyzed
+        if (frame.get("scene") or {}).get("kind") == "scene"
+    ]
+    unique_objects = segmentation.unique_objects_from_frames(
+        scene_analyzed
+    )
     unique_geo_clues = detection.unique_geo_clues_from_frames(analyzed)
     unique_detections = detection.unique_detections_from_frames(analyzed)
 
@@ -355,6 +367,11 @@ def extract_visual_analysis(
         "frames_with_text": sum(
             bool(frame.get("text_observations")) for frame in analyzed
         ),
+        "rejected_clues_total": len(
+            clue_merge.get("rejected") or []
+        ),
+        "scene_frames": int(clue_merge.get("scene_frames") or 0),
+        "macro_frames": int(clue_merge.get("macro_frames") or 0),
         "faces_total": face_total,
         "unique_classes": len(
             {item["label"] for item in unique_objects}
@@ -415,6 +432,12 @@ def extract_visual_analysis(
         "segmentation_error": segments_result.get("model_error"),
         "frame_selection": selection,
         "selection_fallback": selection_fallback,
+        "scene_frames": int(clue_merge.get("scene_frames") or 0),
+        "macro_frames": int(clue_merge.get("macro_frames") or 0),
+        "clue_rejections": clue_merge.get("rejected") or [],
+        "rejected_clues_total": len(
+            clue_merge.get("rejected") or []
+        ),
         "requested_frames": count,
         "sampled_frames": len(frames),
         "successful_frames": len(analyzed),

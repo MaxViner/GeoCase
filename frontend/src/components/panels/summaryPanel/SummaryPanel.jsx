@@ -28,6 +28,10 @@ export default function SummaryPanel({ job, onSeek }) {
     const theses = Array.isArray(result.theses) ? result.theses : [];
     const conclusions = Array.isArray(result.conclusions) ? result.conclusions : [];
     const clues = Array.isArray(result.location_clues) ? result.location_clues : [];
+    const mainClues = Array.isArray(result.main_clues) ? result.main_clues : clues;
+    const rejectionLines = Array.isArray(result.rejection_lines)
+        ? result.rejection_lines
+        : [];
     const report = result.analytical_report || null;
 
     const latitude = formatRange(report?.search_area?.latitude, "с.ш.");
@@ -136,12 +140,12 @@ export default function SummaryPanel({ job, onSeek }) {
                 </div>
             )}
 
-            {clues.length > 0 && (
+            {mainClues.length > 0 && (
                 <div className="insight-block">
                     <h3>Локационные улики</h3>
 
                     <ul className="insight-list">
-                        {clues.slice(0, 12).map((clue) => (
+                        {mainClues.slice(0, 12).map((clue) => (
                             <li key={`${clue.kind}-${clue.label}`}>
                                 <strong>{clue.label_ru}</strong>
                                 {clue.description && <> — {clue.description}</>}
@@ -159,6 +163,24 @@ export default function SummaryPanel({ job, onSeek }) {
                                         ))}
                                     </span>
                                 )}
+                            </li>
+                        ))}
+                    </ul>
+                </div>
+            )}
+
+            {rejectionLines.length > 0 && (
+                <div className="insight-block">
+                    <h3>Отбракованные утверждения</h3>
+                    <p className="muted">
+                        Эти объекты не подтверждены пиксельной проверкой
+                        и не считаются уликами места.
+                    </p>
+
+                    <ul className="insight-list">
+                        {rejectionLines.slice(0, 16).map((line, index) => (
+                            <li key={`${index}-${line.slice(0, 24)}`}>
+                                {line}
                             </li>
                         ))}
                     </ul>

@@ -336,9 +336,12 @@ def describe_metrics(metrics: dict) -> dict:
     dry_grass = float(metrics.get("dry_grass") or 0.0)
 
     if green_grass >= 8 and green_grass >= dry_grass * 1.25:
-        grass_color = "трава зелёная"
+        grass_color = "трава зелёная, молодые побеги текущего сезона"
     elif dry_grass >= 8 and dry_grass >= green_grass * 1.25:
-        grass_color = "трава сухая или жёлтая"
+        grass_color = (
+            "трава сухая или жёлтая, прошлогодняя подстилка "
+            "или отцветающая"
+        )
     elif green_grass >= 3 or dry_grass >= 3:
         grass_color = "трава смешанная (зелёная и сухая)"
     else:
@@ -358,11 +361,20 @@ def describe_metrics(metrics: dict) -> dict:
     if birch >= 2:
         tree_hints.append("берёза (светлые стволы), возможно")
 
-    if conifer >= 6 and conifer >= broadleaf * 1.15:
+    # Хвойные и лиственные не взаимоисключают друг друга: в
+    # смешанном лесу обе маски могут быть заметны. Поэтому каждая
+    # порода проверяется отдельно, без сравнения «кто больше».
+    if conifer >= 5:
         tree_hints.append("хвойные деревья, возможно")
-    elif broadleaf >= 6 and broadleaf >= conifer * 1.15:
+
+    if broadleaf >= 5:
         tree_hints.append("лиственные деревья, возможно")
-    elif conifer >= 3 and broadleaf >= 3:
+
+    if (
+        not tree_hints
+        and conifer >= 3
+        and broadleaf >= 3
+    ):
         tree_hints.append("смешанный лес, возможно")
 
     for hint in tree_hints:
