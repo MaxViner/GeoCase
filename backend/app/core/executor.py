@@ -31,7 +31,7 @@ from app.core.pipeline import (
     run_stage,
     unavailable_optional,
 )
-from app.services.syncService import update_job_slice
+from app.core.engine.sycState import update_job_slice
 from app.utils.errors import (
     JobConflict,
     JobNotFound,
@@ -519,6 +519,21 @@ def retry_stage(job_id: str, stage: str) -> dict:
 
     if "map_localization" in stages and "map_area" not in stages:
         stages.append("map_area")
+
+    # Геометрический канал строится поверх кадров, траектории и карты:
+    # пересчёт любого из этих источников делает старый скетч устаревшим.
+    geo_sources = (
+        "visual_analysis",
+        "place_profile",
+        "map_localization",
+        "metadata",
+    )
+
+    if (
+        "geo_match" not in stages
+        and any(item in stages for item in geo_sources)
+    ):
+        stages.append("geo_match")
 
     schedule(job_id, stages)
 

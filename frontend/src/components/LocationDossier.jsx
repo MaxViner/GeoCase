@@ -462,7 +462,11 @@ export default function LocationDossier({ job, onReview }) {
                     <h3>Пересечение зон</h3>
 
                     <p className="dossier-line">
-                        <span>Площадь пересечения:</span>{" "}
+                        <span>
+                            {zone.zone_narrowed
+                                ? "Площадь пересечения:"
+                                : "Площадь зоны (не сужена):"}
+                        </span>{" "}
                         {zoneArea || "—"}
                         {priorZoneArea && (
                             <span className="muted">
@@ -473,7 +477,9 @@ export default function LocationDossier({ job, onReview }) {
                         {zone.zone_active ?? 0}
                         {" · отбраковано: "}
                         {zone.zone_rejected ?? 0}
-                        {zone.zone_narrowed ? " · есть сужение" : ""}
+                        {zone.zone_narrowed
+                            ? " · есть сужение"
+                            : " · зона не сужена"}
                     </p>
 
                     {zoneWindow && (

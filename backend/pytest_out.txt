@@ -1,0 +1,14 @@
+........................................................................ [ 18%]
+........................................................................ [ 36%]
+........................................................................ [ 54%]
+........................................................................ [ 72%]
+........................................................................ [ 90%]
+....................................                                     [100%]
+============================== warnings summary ===============================
+.venv\Lib\site-packages\starlette\routing.py:679
+  D:\teamwok\video-service\backend\.venv\Lib\site-packages\starlette\routing.py:679: PytestCollectionWarning: cannot collect 'test_router' because it is not a function.
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+396 passed, 1 warning in 36.54s
+EXIT:0

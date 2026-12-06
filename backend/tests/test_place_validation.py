@@ -1,15 +1,15 @@
-﻿"""P0-4: валидация топонимов через Nominatim."""
+"""P0-4: валидация топонимов через Nominatim."""
 
 from __future__ import annotations
 
 import pytest
 
-from app.services.evidence.contract import enrich_evidence
-from app.services.geoInspectService import place_validation
-from app.services.geoInspectService.location import (
+from app.core.engine.conclusions.evidence.contract import enrich_evidence
+from app.services.geoInspectorService import place_validation
+from app.services.geoInspectorService.location import (
     _validate_place,
 )
-from app.services.geoInspectService.place_validation import (
+from app.services.geoInspectorService.place_validation import (
     NominatimValidator,
 )
 from app.core.engine import engine

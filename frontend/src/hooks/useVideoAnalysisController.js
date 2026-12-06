@@ -182,6 +182,7 @@ export function useVideoAnalysisController() {
         jobs: jobsState.jobs,
         selectedId: jobsState.selectedId,
         setSelectedId: jobsState.setSelectedId,
+        refreshJob: refresh,
         uploadPanelKey,
         uploading: jobsState.uploading,
         uploadProgress: jobsState.uploadProgress,

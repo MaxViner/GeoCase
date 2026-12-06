@@ -1,20 +1,9 @@
-"""Funnel checkpoints: lightweight evidence collection + engine evaluate.
-
-Called after each heavy pipeline stage to produce a live engine state
-and funnel metrics (band width, narrowing note) for the report and
-map slice, before the dedicated ``location_evidence`` stage has run.
-
-It reuses location.py's pure collectors WITHOUT Nominatim/network
-validation (fast path). Toponyms are marked ``unchecked`` so the
-engine gate (``_is_location_evidence``) lets them pass
-(unverified passes; ``unknown``/``rejected`` do not).
-"""
 
 from __future__ import annotations
 
-from app.core.evidence.contract import build_context, ensure_contract
+from app.core.engine.conclusions.evidence.contract import build_context, ensure_contract
 from app.core.engine.engine import evaluate as engine_evaluate
-from app.services.geoInspectService.location import (
+from app.services.geoInspectorService.location import (
     _audio_evidence,
     _limit,
     _merge,
@@ -27,8 +16,8 @@ from app.services.geoInspectService.location import (
     _text_origins,
     _visual_evidence,
 )
-from app.services.geoInspectService.geo import extract_text_evidence
-from app.services.weakCluesService.service import collect_weak_clues
+from app.services.geoInspectorService.geo import extract_text_evidence
+from app.services.visualAnalysisService.weakClues.service import collect_weak_clues
 
 
 def _mark_unchecked(found: dict) -> None:

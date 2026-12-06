@@ -45,6 +45,7 @@
 
 
 .landmark-thumb {
+    position: relative;
     flex: 0 0 auto;
     width: 112px;
     height: 74px;
@@ -183,6 +184,16 @@
 .ai-description__summary {
     margin: 0;
     font-size: 12px;
+    color: var(--text-secondary);
+}
+
+
+.ai-description__scene {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.5;
+    padding: 8px 10px;
+    border-left: 2px solid var(--line);
     color: var(--text-secondary);
 }
 

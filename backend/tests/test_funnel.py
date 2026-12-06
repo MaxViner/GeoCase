@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from app.core.engine import engine
 from app.core.funnel import collect_checkpoint_evidence, evaluate_at
-from app.services.syncService.stage import (
+from app.core.engine.sycState import (
     build_slice,
     funnel_progress,
     funnel_snapshot,

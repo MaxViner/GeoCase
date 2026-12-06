@@ -315,7 +315,7 @@ def _resolve_place_name(
 
     try:
         if validator is None:
-            from app.services.geoInspectService.place_validation import (
+            from app.services.geoInspectorService.place_validation import (
                 NominatimValidator,
             )
 

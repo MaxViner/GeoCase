@@ -4,13 +4,13 @@ import math
 import re
 from urllib.parse import quote
 
-from app.services.geoInspectService.geo import extract_text_evidence
-from app.services.geoInspectService.geo_scene import build_geo_scenes
-from app.services.geoInspectService.geo_visual import verify_scene_visuals
-from app.services import text_sources
+from app.services.geoInspectorService.geo import extract_text_evidence
+from app.services.geoInspectorService.geo_scene import build_geo_scenes
+from app.services.geoInspectorService.geo_visual import verify_scene_visuals
+from app.services.visualAnalysisService import text_sources
 from app.core.jobs import job_folder
-from app.services.mapService.map_query import generate_map_queries
-from app.services.syncService.stage import funnel_progress
+from app.services.mapLocalizationService.map_query import generate_map_queries
+from app.core.engine.sycState import funnel_progress
 
 
 ARCHIVE = re.compile(
@@ -305,12 +305,19 @@ def _structure(stages):
 
 def _landmarks(stages):
     result = _place_result(stages)
-    if result:
+    place_items = _rows(result.get("landmarks")) if result else []
+    visual_items = _rows(_visual_result(stages).get("landmarks")) if not place_items else []
+
+    if place_items or visual_items:
+        items = place_items or visual_items
         return {
-            "landmarks": _rows(result.get("landmarks")),
-            "geometry": _dict(result.get("geometry")),
-            "frame_count": result.get("geometry_frame_count"),
+            "landmarks": items,
+            "geometry": _dict(result.get("geometry")) if result else {},
+            "frame_count": (
+                result.get("geometry_frame_count") if result else len(items)
+            ),
         }
+
     legacy = _dict(_stage(stages, "landmarks").get("result"))
     if not legacy:
         return None

@@ -7,7 +7,7 @@ import math
 import pytest
 
 from app.config import CONFLICT_NEGATIVE_FACTOR
-from app.services.evidence.clustering import GLOBAL_CLUSTER
+from app.core.engine.conclusions.evidence.clustering import GLOBAL_CLUSTER
 from app.core.engine import engine
 
 

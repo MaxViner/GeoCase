@@ -3,14 +3,14 @@
     flex-wrap: wrap;
     gap: 8px;
     margin: 12px 0 16px;
-    border-bottom: 1px solid #e2e8f0;
+    border-bottom: 1px solid var(--line);
     padding-bottom: 10px;
 }
 
 .analysis-panel .analysis-tab {
-    border: 1px solid #d8e0ea;
-    background: #f7f9fc;
-    color: #334155;
+    border: 1px solid var(--line-strong);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--text-secondary);
     border-radius: 999px;
     padding: 7px 14px;
     font-size: 13px;
@@ -20,13 +20,14 @@
 }
 
 .analysis-panel .analysis-tab:hover {
-    background: #eef3f9;
+    background: rgba(255, 255, 255, 0.09);
+    border-color: rgba(255, 255, 255, 0.24);
 }
 
 .analysis-panel .analysis-tab.is-active {
-    background: #2b5c91;
-    border-color: #2b5c91;
-    color: #fff;
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #17110b;
 }
 
 .analysis-panel .analysis-tab-body {
@@ -41,8 +42,8 @@
 }
 
 .analysis-panel .profile-grid > div {
-    background: #f7f9fc;
-    border: 1px solid #e2e8f0;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--line);
     border-radius: 10px;
     padding: 10px 12px;
 }
@@ -50,14 +51,26 @@
 .analysis-panel .profile-grid dt {
     margin: 0 0 4px;
     font-size: 12px;
-    color: #64748b;
+    color: var(--muted);
 }
 
 .analysis-panel .profile-grid dd {
     margin: 0;
     font-size: 14px;
     font-weight: 600;
-    color: #1e293b;
+    color: var(--text);
+}
+
+.analysis-panel .trajectory-preview {
+    display: block;
+    width: 100%;
+    max-width: 320px;
+    height: auto;
+    padding: 10px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.03);
+    color: var(--accent);
 }
 
 .analysis-panel .clue-card--image {
@@ -78,10 +91,10 @@
     display: block;
     width: 100%;
     max-width: 640px;
-    border: 1px solid #e2e8f0;
+    border: 1px solid var(--line);
     border-radius: 12px;
     overflow: hidden;
-    background: #fff;
+    background: var(--bg-soft);
     padding: 0;
     cursor: zoom-in;
 }
@@ -143,6 +156,65 @@
     stroke: #38bdf8;
     stroke-width: 4;
     vector-effect: non-scaling-stroke;
+}
+
+.analysis-panel .geo-clue-overlay rect {
+    fill: rgba(56, 189, 248, 0.16);
+    stroke: #38bdf8;
+    stroke-width: 4;
+    vector-effect: non-scaling-stroke;
+}
+
+.analysis-panel .geo-clue-overlay--accepted polygon,
+.analysis-panel .geo-clue-overlay--accepted rect {
+    fill: rgba(52, 211, 153, 0.16);
+    stroke: #34d399;
+}
+
+.analysis-panel .geo-clue-badge {
+    position: absolute;
+    left: 6px;
+    bottom: 6px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    background: rgba(6, 78, 59, 0.82);
+    color: #a7f3d0;
+}
+
+.analysis-panel .geo-clue-rejected {
+    margin-top: 14px;
+    padding: 10px 14px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.02);
+}
+
+.analysis-panel .geo-clue-rejected summary {
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--muted);
+}
+
+.analysis-panel .geo-clue-rejected__list {
+    display: grid;
+    gap: 6px;
+    margin: 10px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.analysis-panel .geo-clue-rejected__list li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--muted);
 }
 
 .analysis-panel .geo-clue-meta {

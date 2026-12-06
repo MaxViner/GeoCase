@@ -8,6 +8,7 @@ const TOOLS = [
     { to: "/dev/video-lab", label: "Видео-лаб" },
     { to: "/dev/odometry", label: "Одометрия и BEV" },
     { to: "/dev/map", label: "Карт-исследование" },
+    { to: "/dev/geo-match", label: "BEV × OSM" },
     { to: "/dev/chat", label: "AI API чат" },
 ];
 

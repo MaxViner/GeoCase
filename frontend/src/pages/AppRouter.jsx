@@ -8,6 +8,7 @@ import AiChatTestPage from "./dev/AiChatTestPage.jsx";
 import VideoLabPage from "./dev/VideoLabPage.jsx";
 import OdometryLabPage from "./dev/OdometryLabPage.jsx";
 import GeoResearchPage from "./dev/GeoResearchPage.jsx";
+import GeoMatchPage from "./dev/GeoMatchPage.jsx";
 import GhostMapPage from "./GhostMapPage.jsx";
 import NotFoundPage from "./NotFoundPage.jsx";
 
@@ -27,6 +28,7 @@ export default function AppRoutes() {
                     <Route path="video-lab" element={<VideoLabPage />} />
                     <Route path="odometry" element={<OdometryLabPage />} />
                     <Route path="map" element={<GeoResearchPage />} />
+                    <Route path="geo-match" element={<GeoMatchPage />} />
                 </Route>
 
 

@@ -85,6 +85,19 @@ export default function AiDescription({
                         </p>
                     )}
 
+                    {description.scene_description && (
+                        <div className="ai-description__block">
+                            <h4>
+                                {description.identification
+                                    ? "Что вокруг объекта"
+                                    : "Что в кадре (для привязки)"}
+                            </h4>
+                            <p className="ai-description__scene">
+                                {description.scene_description}
+                            </p>
+                        </div>
+                    )}
+
                     {description.features?.length > 0 && (
                         <div className="ai-description__block">
                             <h4>Признаки</h4>

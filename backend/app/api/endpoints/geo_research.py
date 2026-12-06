@@ -11,7 +11,7 @@ from fastapi import APIRouter
 
 from pydantic import BaseModel, Field
 
-from app.services.geoResearchService import (
+from app.services.geoInspectorService.geoResearch import (
     CROSS_CHECKS,
     LAYERS,
     build_research,

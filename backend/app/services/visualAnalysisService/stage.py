@@ -31,7 +31,7 @@ from typing import Callable
 
 from PIL import Image
 
-from app.services.frameSelectionService import extract_frame_selection
+from app.services.visualAnalysisService.frameSelection import extract_frame_selection
 from app.services.mediaService.frames import (
     analysis_frame_count,
     frames_from_selection,
@@ -40,6 +40,8 @@ from app.services.mediaService.frames import (
 from app.services.visualAnalysisService import (
     detection,
     faces,
+    hygiene,
+    landmarks,
     location_clues,
     segmentation,
     text,
@@ -50,7 +52,7 @@ from app.services.visualAnalysisService.metrics import (
     describe_metrics,
     observation_text,
 )
-from app.services.weakCluesService import visual as weak_visual
+from app.services.visualAnalysisService.weakClues import visual as weak_visual
 from app.storage import StorageService
 from app.utils.errors import PauseRequested
 from app.utils.observations import observation
@@ -237,6 +239,12 @@ def extract_visual_analysis(
         )
 
     started = time.perf_counter()
+
+    # Пиксельные маски нужны geo_match для BEV-проекции дороги и
+    # зданий. Пишем их в тот же run, что и артефакты кадров.
+    mask_dir = storage.run_path("masks")
+    mask_dir.mkdir(parents=True, exist_ok=True)
+
     segments_result = segmentation.extract_segments(
         analyzed,
         _scaled(
@@ -244,6 +252,7 @@ def extract_visual_analysis(
             METRICS_SHARE + DETECTION_SHARE + OCR_SHARE,
             SEGMENTATION_SHARE,
         ),
+        mask_dir=mask_dir,
     )
 
     segments_by_artifact = _by_artifact(
@@ -264,6 +273,17 @@ def extract_visual_analysis(
     # Каждая улика проходит пиксельную валидацию, макро-кадры
     # отбрасываются с причиной (ТЗ 5.1, 5.3, 5.5).
     clue_merge = location_clues.merge_into_frames(analyzed)
+
+    # B1/E13: единый фильтр accepted/rejected. После него все
+    # сводки и счётчики считаются только по прошедшим уликам.
+    hygiene_result = hygiene.apply(analyzed)
+    clue_merge["rejected"] = (
+        list(clue_merge.get("rejected") or [])
+        + list(hygiene_result.get("rejected") or [])
+    )
+    hygiene_rejected = len(hygiene_result.get("rejected") or [])
+
+    landmark_result = landmarks.build(analyzed, stages)
 
     timings["segmentation"] = _elapsed_ms(started)
 
@@ -315,6 +335,14 @@ def extract_visual_analysis(
         analyzed,
         storage,
         created_at=_created_at(stages),
+        season_hint=(
+            "summer"
+            if any(
+                item.get("kind") == "summer_25"
+                for item in landmark_result.get("claims") or []
+            )
+            else None
+        ),
     )
 
     timings["weak_clues"] = _elapsed_ms(started)
@@ -370,6 +398,10 @@ def extract_visual_analysis(
         "rejected_clues_total": len(
             clue_merge.get("rejected") or []
         ),
+        "hygiene_rejected_total": hygiene_rejected,
+        "hygiene_car_context_frames": int(
+            hygiene_result.get("car_context_frames") or 0
+        ),
         "scene_frames": int(clue_merge.get("scene_frames") or 0),
         "macro_frames": int(clue_merge.get("macro_frames") or 0),
         "faces_total": face_total,
@@ -390,6 +422,27 @@ def extract_visual_analysis(
     )
     observations.extend(text_result.get("observations") or [])
 
+    if landmark_result.get("items"):
+        titles = ", ".join(
+            item["label_ru"] for item in landmark_result["items"]
+        )
+        observations.append(
+            observation(
+                source="visual_analysis",
+                start=analyzed[0]["timestamp"],
+                end=analyzed[-1]["timestamp"],
+                text=f"Архитектурные ориентиры: {titles}.",
+                extractor="speech-claims+visual-landmarks",
+                data={
+                    "kind": "landmarks_summary",
+                    "landmarks": landmark_result["items"],
+                    "speech_claims": landmark_result["claims"],
+                    "machine_generated": True,
+                    "requires_review": True,
+                },
+            )
+        )
+
     progress(100, "Визуальный анализ завершён")
 
     return {
@@ -408,6 +461,8 @@ def extract_visual_analysis(
             if frame.get("frame_summary")
         ],
         "people": people,
+        "landmarks": landmark_result["items"],
+        "speech_claims": landmark_result["claims"],
         "phenology": weak.get("phenology"),
         "stacked_readings": weak.get("stacked_readings") or [],
         "km_post_clues": weak.get("km_post_clues") or [],
@@ -437,6 +492,10 @@ def extract_visual_analysis(
         "clue_rejections": clue_merge.get("rejected") or [],
         "rejected_clues_total": len(
             clue_merge.get("rejected") or []
+        ),
+        "hygiene_rejected_total": hygiene_rejected,
+        "hygiene_car_context_frames": int(
+            hygiene_result.get("car_context_frames") or 0
         ),
         "requested_frames": count,
         "sampled_frames": len(frames),

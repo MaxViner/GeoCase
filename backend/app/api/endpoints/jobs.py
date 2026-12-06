@@ -32,7 +32,7 @@ from app.core.jobs import (
 )
 from app.core.pipeline import STAGES
 from app.models.models import AnalyzeOptions
-from app.services.geoInspectService.geo_scene import build_geo_scenes
+from app.services.geoInspectorService.geo_scene import build_geo_scenes
 from app.storage import StorageService
 
 

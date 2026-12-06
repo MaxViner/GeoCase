@@ -18,7 +18,7 @@ from pydantic import (
     model_validator,
 )
 
-from app.parameters import BY_ID, PARAMETERS
+from app.core.parameters import BY_ID, PARAMETERS
 
 
 def _annotation(parameter):
@@ -140,6 +140,7 @@ class Observation(BaseModel):
         "location_prompt",
         "map_localization",
         "map_area",
+        "geo_match",
         "odometry",
         "bev",
     ]

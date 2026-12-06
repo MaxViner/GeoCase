@@ -71,6 +71,80 @@ function groupsOf(objects) {
 }
 
 
+function geometryBox(size, bbox, polygon) {
+    // Геометрия приходит либо в пикселях кадра, либо в долях [0..1].
+    // Для долей используем viewBox 0 0 1 1 — SVG корректно растянет.
+    const points = Array.isArray(polygon)
+        ? polygon.filter((point) => Array.isArray(point) && point.length === 2)
+        : [];
+    const rectangle = Array.isArray(bbox) && bbox.length === 4
+        ? bbox.map((value) => Number(value))
+        : null;
+    const values = [
+        ...points.flat(),
+        ...(rectangle || []),
+    ].filter((value) => Number.isFinite(value));
+
+    if (!values.length) {
+        return null;
+    }
+
+    const normalized = values.every((value) => value >= -0.001 && value <= 1.001);
+    const width = Array.isArray(size) && size.length === 2
+        ? Number(size[0])
+        : 0;
+    const height = Array.isArray(size) && size.length === 2
+        ? Number(size[1])
+        : 0;
+    const viewBox = normalized || !width || !height
+        ? "0 0 1 1"
+        : `0 0 ${width} ${height}`;
+    const polygonPoints = points
+        .map(([x, y]) => `${x},${y}`)
+        .join(" ");
+    const rect = rectangle
+        ? {
+            x: rectangle[0],
+            y: rectangle[1],
+            width: Math.max(0, rectangle[2] - rectangle[0]),
+            height: Math.max(0, rectangle[3] - rectangle[1]),
+        }
+        : null;
+
+    return { viewBox, polygonPoints, rect };
+}
+
+
+function GeometryOverlay({ size, bbox, polygon, tone }) {
+    const box = geometryBox(size, bbox, polygon);
+
+    if (!box) {
+        return null;
+    }
+
+    return (
+        <svg
+            className={`geo-clue-overlay${tone ? ` geo-clue-overlay--${tone}` : ""}`}
+            viewBox={box.viewBox}
+            preserveAspectRatio="xMidYMid meet"
+            aria-hidden="true"
+        >
+            {box.polygonPoints && (
+                <polygon points={box.polygonPoints} />
+            )}
+            {!box.polygonPoints && box.rect && (
+                <rect
+                    x={box.rect.x}
+                    y={box.rect.y}
+                    width={box.rect.width}
+                    height={box.rect.height}
+                />
+            )}
+        </svg>
+    );
+}
+
+
 function TimeChips({ timestamps, onSeek, limit = 8 }) {
     if (!timestamps?.length) {
         return null;
@@ -184,6 +258,12 @@ function ObjectsTab({ job, result, onSeek }) {
                                                 alt={item.label_ru || item.label}
                                                 loading="lazy"
                                             />
+
+                                            <GeometryOverlay
+                                                size={item.best_image_size}
+                                                bbox={item.best_bbox}
+                                                polygon={item.best_polygon}
+                                            />
                                         </button>
                                     )}
 
@@ -240,12 +320,6 @@ function ClueThumb({ job, item, onSeek }) {
     const size = Array.isArray(item.best_image_size)
         ? item.best_image_size
         : null;
-    const polygon = Array.isArray(item.best_polygon)
-        ? item.best_polygon
-        : [];
-    const points = polygon
-        .map((point) => point.join(","))
-        .join(" ");
 
     if (!item.best_frame) {
         return null;
@@ -267,16 +341,16 @@ function ClueThumb({ job, item, onSeek }) {
                 loading="lazy"
             />
 
-            {size && points && (
-                <svg
-                    className="geo-clue-overlay"
-                    viewBox={`0 0 ${size[0]} ${size[1]}`}
-                    preserveAspectRatio="xMidYMid meet"
-                    aria-hidden="true"
-                >
-                    <polygon points={points} />
-                </svg>
-            )}
+            <GeometryOverlay
+                size={size}
+                bbox={item.best_bbox}
+                polygon={item.best_polygon}
+                tone="accepted"
+            />
+
+            <span className="geo-clue-badge geo-clue-badge--accepted">
+                подтверждено
+            </span>
         </button>
     );
 }
@@ -285,6 +359,9 @@ function ClueThumb({ job, item, onSeek }) {
 function GeoCluesTab({ job, result, onSeek }) {
     const items = Array.isArray(result.unique_geo_clues)
         ? result.unique_geo_clues
+        : [];
+    const rejections = Array.isArray(result.clue_rejections)
+        ? result.clue_rejections
         : [];
     const summaries = Array.isArray(result.frame_summaries)
         ? result.frame_summaries
@@ -422,6 +499,43 @@ function GeoCluesTab({ job, result, onSeek }) {
                     );
                 })}
             </div>
+
+            {rejections.length > 0 && (
+                <details className="geo-clue-rejected">
+                    <summary>
+                        Отклонено гигиеной ({rejections.length})
+                    </summary>
+                    <p className="muted">
+                        Это не улики: макро-кадры находок, детали кузова,
+                        тонкие рамки и ложные маски. Причина указана,
+                        чтобы отчёт не выдавал их за факт.
+                    </p>
+                    <ul className="geo-clue-rejected__list">
+                        {rejections.slice(0, 40).map((item, index) => (
+                            <li key={`${item.timestamp}-${item.label}-${index}`}>
+                                <button
+                                    type="button"
+                                    className="interval-chip"
+                                    onClick={() => onSeek(
+                                        Number(item.timestamp) || 0,
+                                    )}
+                                >
+                                    {formatTime(Number(item.timestamp) || 0)}
+                                </button>
+                                <span>
+                                    {item.label_ru || item.label}:{" "}
+                                    {item.reason || "не прошло проверку"}
+                                </span>
+                            </li>
+                        ))}
+                    </ul>
+                    {rejections.length > 40 && (
+                        <p className="muted">
+                            Показаны первые 40 из {rejections.length}.
+                        </p>
+                    )}
+                </details>
+            )}
         </div>
     );
 }

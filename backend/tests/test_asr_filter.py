@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 from app.services.audioService import speech as speech_stage
 from app.services.audioService.asr_filter import filter_segments
-from app.services.geoInspectService.location import (
+from app.services.geoInspectorService.location import (
     _mark_unvalidated,
     _uncertain_segments,
 )

@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 from app.core.zone.schema import zone_from_evidence
-from app.services.geoResearchService.research import solar_position
-from app.services.weakCluesService.service import _sun_clues
-from app.services.weakCluesService.solar import (
+from app.services.geoInspectorService.geoResearch.research import solar_position
+from app.services.visualAnalysisService.weakClues.service import _sun_clues
+from app.services.visualAnalysisService.weakClues.solar import (
     azimuth_consistency,
     latitude_from_sun,
     sun_zone,

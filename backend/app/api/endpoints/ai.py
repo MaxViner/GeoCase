@@ -2,6 +2,7 @@
 
 
 import json
+import os
 
 from fastapi import (
     APIRouter,
@@ -15,9 +16,18 @@ from pydantic import BaseModel
 
 
 from app.services.aiService import client as ai_client
+from app.services.aiService import aiConfig as ai_config
 
 
 router = APIRouter(prefix="/api")
+
+
+# Метки провайдеров для фронтенда
+PROVIDER_LABELS = {
+    "zveno": "Zveno AI · бесплатно",
+    "routerapi": "RouterAPI · платно",
+    "koda": "Koda Desktop · локально",
+}
 
 
 
@@ -31,6 +41,188 @@ class DevChatRequest(BaseModel):
 @router.get("/ai/status")
 def ai_status():
     return ai_client.public_status()
+
+
+class AiSelectRequest(BaseModel):
+    provider: str
+    model: str | None = None
+
+
+@router.get("/ai/providers")
+def ai_providers():
+    """Список провайдеров и моделей для выбора на фронтенде."""
+    return {
+        "providers": ai_client.available_providers(),
+        "labels": PROVIDER_LABELS,
+    }
+
+
+@router.post("/ai/select")
+def ai_select(request: AiSelectRequest):
+    """Переключить провайдера и модель.
+
+    Выбор применяется сразу (через переменные окружения процесса)
+    и сохраняется в backend/.env, чтобы пережить перезапуск.
+    """
+    from app.services.aiService.aiConfig import get_provider_settings
+
+    provider = (request.provider or "").strip().lower()
+
+    # Особый случай: "koda" — это локальный Koda Desktop (Flows β).
+    # Он не требует API-ключа, поэтому проверку ключа пропускаем.
+    if provider == "koda":
+        settings = {
+            "provider": "koda",
+            "protocol": "koda",
+            "base_url": "koda-flow",
+            "timeout": 180,
+            "model": "koda-flow",
+            "chat_model": "koda-flow",
+            "vision_model": "koda-flow",
+        }
+        _apply_to_environ(settings)
+        _save_env_selection(settings)
+        # Включаем поток в .env (флаг отдельный от AI_*).
+        _set_env_value("KODA_FLOW_ENABLED", "1")
+
+        return {
+            "provider": settings["provider"],
+            "model": settings["model"],
+            "base_url": settings["base_url"],
+            "configured": True,
+        }
+
+    settings = get_provider_settings(provider, request.model)
+
+    if not settings.get("api_key"):
+        raise HTTPException(
+            400,
+            f"Нет ключа для провайдера {request.provider}. "
+            "Проверьте переменную окружения в backend/.env.",
+        )
+
+    _apply_to_environ(settings)
+    _save_env_selection(settings)
+    _set_env_value("KODA_FLOW_ENABLED", "0")
+
+    return {
+        "provider": settings["provider"],
+        "model": settings["model"],
+        "base_url": settings["base_url"],
+        "configured": True,
+    }
+
+
+def _set_env_value(key: str, value: str) -> None:
+    """Записать одну переменную в os.environ и backend/.env."""
+
+    os.environ[key] = value
+
+    env_file = ai_config.ENV_FILE
+
+    if not env_file.is_file():
+        return
+
+    lines = env_file.read_text(encoding="utf-8").splitlines()
+    found = False
+    result: list[str] = []
+
+    for line in lines:
+        stripped = line.strip()
+
+        if stripped and not stripped.startswith("#"):
+            name = stripped.split("=", 1)[0].strip()
+
+            if name == key:
+                result.append(f"{key}={value}")
+                found = True
+                continue
+
+        result.append(line)
+
+    if not found:
+        if result and result[-1].strip():
+            result.append("")
+        result.append(f"{key}={value}")
+
+    env_file.write_text("\n".join(result) + "\n", encoding="utf-8")
+
+
+# Ключевые переменные, которые переписывает выбор на фронтенде.
+# KODA_FLOW_ENABLED не здесь: он ставится отдельно (_set_env_value),
+# потому что относится к потоку, а не к AI-провайдеру.
+_ENV_KEYS = (
+    "AI_API_PROVIDER",
+    "AI_API_PROTOCOL",
+    "AI_API_BASE_URL",
+    "AI_API_TIMEOUT",
+    "AI_API_MODEL",
+    "AI_CHAT_MODEL",
+    "AI_VISION_MODEL",
+)
+
+
+def _apply_to_environ(settings: dict) -> None:
+    """Перезаписать переменные окружения текущего процесса."""
+
+    os.environ["AI_API_PROVIDER"] = settings["provider"]
+    os.environ["AI_API_PROTOCOL"] = settings["protocol"]
+    os.environ["AI_API_BASE_URL"] = settings["base_url"]
+    os.environ["AI_API_TIMEOUT"] = str(settings["timeout"])
+    os.environ["AI_API_MODEL"] = settings["model"]
+    os.environ["AI_CHAT_MODEL"] = settings["chat_model"]
+    os.environ["AI_VISION_MODEL"] = settings["vision_model"]
+
+
+def _save_env_selection(settings: dict) -> None:
+    """Обновить строки настроек в backend/.env, не трогая ключи."""
+
+    env_file = ai_config.ENV_FILE
+
+    if not env_file.is_file():
+        return
+
+    values = {
+        "AI_API_PROVIDER": settings["provider"],
+        "AI_API_PROTOCOL": settings["protocol"],
+        "AI_API_BASE_URL": settings["base_url"],
+        "AI_API_TIMEOUT": str(settings["timeout"]),
+        "AI_API_MODEL": settings["model"],
+        "AI_CHAT_MODEL": settings["chat_model"],
+        "AI_VISION_MODEL": settings["vision_model"],
+    }
+
+    lines = env_file.read_text(encoding="utf-8").splitlines()
+    seen: set[str] = set()
+    result: list[str] = []
+
+    for line in lines:
+        stripped = line.strip()
+
+        if not stripped or stripped.startswith("#"):
+            result.append(line)
+            continue
+
+        key = stripped.split("=", 1)[0].strip()
+
+        if key in values:
+            result.append(f"{key}={values[key]}")
+            seen.add(key)
+            continue
+
+        result.append(line)
+
+    # Ключи, которых в файле не было, дописываем в конец.
+    missing = [key for key in _ENV_KEYS if key not in seen]
+
+    if missing:
+        if result and result[-1].strip():
+            result.append("")
+
+        for key in missing:
+            result.append(f"{key}={values[key]}")
+
+    env_file.write_text("\n".join(result) + "\n", encoding="utf-8")
 
 
 

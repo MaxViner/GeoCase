@@ -24,7 +24,7 @@ CONTEXT = {
 
 
 def test_sign_zones_returns_list():
-    from app.services.weakCluesService.signage import sign_zones
+    from app.services.visualAnalysisService.weakClues.signage import sign_zones
 
     zones = sign_zones(["blue road direction sign", "green ussr road sign"])
 
@@ -33,7 +33,7 @@ def test_sign_zones_returns_list():
 
 
 def test_sign_gost_zone_has_region():
-    from app.services.weakCluesService.signage import sign_zones
+    from app.services.visualAnalysisService.weakClues.signage import sign_zones
 
     zones = sign_zones(["blue road direction sign"])
 
@@ -47,7 +47,7 @@ def test_sign_gost_zone_has_region():
 
 def test_sign_gost_plus_vienna_narrows_to_border():
     """ГОСТ (восток) + латиница (запад): пересечение — узкая приграничная полоса."""
-    from app.services.weakCluesService.signage import sign_zones
+    from app.services.visualAnalysisService.weakClues.signage import sign_zones
     from app.core.zone.geometry import band_shape, intersect, area_km2
 
     zones = sign_zones(["blue road direction sign", "latin script road sign"])
@@ -66,7 +66,7 @@ def test_sign_gost_plus_vienna_narrows_to_border():
 
 
 def test_sign_empty_labels():
-    from app.services.weakCluesService.signage import sign_zones
+    from app.services.visualAnalysisService.weakClues.signage import sign_zones
 
     assert sign_zones([]) == []
     assert sign_zones(["unknown sign"]) == []
@@ -76,7 +76,7 @@ def test_sign_empty_labels():
 
 
 def test_infra_zones_wattle_fence():
-    from app.services.weakCluesService.infra_belts import infrastructure_zones
+    from app.services.visualAnalysisService.weakClues.infra_belts import infrastructure_zones
 
     zones = infrastructure_zones(["wattle fence"])
 
@@ -86,7 +86,7 @@ def test_infra_zones_wattle_fence():
 
 
 def test_infra_zones_multiple():
-    from app.services.weakCluesService.infra_belts import infrastructure_zones
+    from app.services.visualAnalysisService.weakClues.infra_belts import infrastructure_zones
 
     zones = infrastructure_zones(["wattle fence", "concrete power line pole", "wicket fence"])
 
@@ -95,7 +95,7 @@ def test_infra_zones_multiple():
 
 def test_infra_conflict_wattle_vs_concrete():
     """Плетень (запад) vs бетон СНГ (широкий): пересечение не пусто."""
-    from app.services.weakCluesService.infra_belts import infrastructure_zones
+    from app.services.visualAnalysisService.weakClues.infra_belts import infrastructure_zones
     from app.core.zone.geometry import band_shape, intersect
 
     zones = infrastructure_zones(["wattle fence", "concrete power line pole"])
@@ -111,7 +111,7 @@ def test_infra_conflict_wattle_vs_concrete():
 
 
 def test_agro_zones_circle():
-    from app.services.weakCluesService.agro import agro_zones
+    from app.services.visualAnalysisService.weakClues.agro import agro_zones
 
     zones = agro_zones(["circular irrigation field"])
 
@@ -122,7 +122,7 @@ def test_agro_zones_circle():
 
 def test_agro_conflict_circle_vs_strip():
     """Круг орошения (юг) vs узкие полосы (север): пересечение по широте пусто."""
-    from app.services.weakCluesService.agro import agro_zones
+    from app.services.visualAnalysisService.weakClues.agro import agro_zones
     from app.core.zone.geometry import band_shape, intersect
 
     zones = agro_zones(["circular irrigation field", "narrow strip fields"])
@@ -138,7 +138,7 @@ def test_agro_conflict_circle_vs_strip():
 
 def test_agro_rice_conflict_with_strip():
     """Рис (43–48.5, 35–140) vs полосы (50–60, 20–50): широты не пересекаются."""
-    from app.services.weakCluesService.agro import agro_zones
+    from app.services.visualAnalysisService.weakClues.agro import agro_zones
     from app.core.zone.geometry import band_shape, intersect
 
     zones = agro_zones(["flooded rice paddy", "narrow strip fields"])
@@ -153,7 +153,7 @@ def test_agro_rice_conflict_with_strip():
 
 
 def test_church_point_zone_from_labels():
-    from app.services.weakCluesService.churches import churches_zone
+    from app.services.visualAnalysisService.weakClues.churches import churches_zone
 
     zone = churches_zone(
         labels=["ruined church without roof"],
@@ -170,7 +170,7 @@ def test_church_point_zone_from_labels():
 
 def test_church_anachronism_golden_pre1990():
     """Золотые купола до 1990 → конфликт, confidence=0."""
-    from app.services.weakCluesService.churches import churches_zone
+    from app.services.visualAnalysisService.weakClues.churches import churches_zone
 
     zone = churches_zone(
         labels=["gilded orthodox domes"],
@@ -183,7 +183,7 @@ def test_church_anachronism_golden_pre1990():
 
 
 def test_church_osm_only_no_labels():
-    from app.services.weakCluesService.churches import churches_zone
+    from app.services.visualAnalysisService.weakClues.churches import churches_zone
 
     zone = churches_zone(
         labels=[],
@@ -196,7 +196,7 @@ def test_church_osm_only_no_labels():
 
 
 def test_church_no_center_no_nearby_returns_none():
-    from app.services.weakCluesService.churches import churches_zone
+    from app.services.visualAnalysisService.weakClues.churches import churches_zone
 
     zone = churches_zone(labels=["ruined church without roof"], center=None, nearby=None)
 
@@ -204,7 +204,7 @@ def test_church_no_center_no_nearby_returns_none():
 
 
 def test_church_overpass_confirms_style(monkeypatch):
-    from app.services.weakCluesService import churches as ch
+    from app.services.visualAnalysisService.weakClues import churches as ch
 
     monkeypatch.setattr(
         ch,
@@ -229,7 +229,7 @@ def test_church_overpass_confirms_style(monkeypatch):
 
 
 def test_clothing_winter_january():
-    from app.services.weakCluesService.clothing import clothing_zones
+    from app.services.visualAnalysisService.weakClues.clothing import clothing_zones
 
     zones = clothing_zones(["person in winter coat"], "2026-01-20")
 
@@ -240,7 +240,7 @@ def test_clothing_winter_january():
 
 def test_clothing_winter_july_penalised():
     """Зимняя одежда + летняя дата: confidence ниже, сезон не согласован."""
-    from app.services.weakCluesService.clothing import clothing_zones
+    from app.services.visualAnalysisService.weakClues.clothing import clothing_zones
 
     zones = clothing_zones(["person in winter coat"], "2026-07-20")
 
@@ -248,7 +248,7 @@ def test_clothing_winter_july_penalised():
 
 
 def test_clothing_short_sleeve_summer():
-    from app.services.weakCluesService.clothing import clothing_zones
+    from app.services.visualAnalysisService.weakClues.clothing import clothing_zones
 
     zones = clothing_zones(["person in short sleeves"], "2026-07-20")
 
@@ -258,7 +258,7 @@ def test_clothing_short_sleeve_summer():
 
 def test_clothing_conflict_winter_plus_short_sleeve():
     """Шуба + футболка: разные окна → resolver даст conflict."""
-    from app.services.weakCluesService.clothing import clothing_zones
+    from app.services.visualAnalysisService.weakClues.clothing import clothing_zones
     from app.core.zone.geometry import band_shape, intersect, window_overlap
 
     zones = clothing_zones(
@@ -276,7 +276,7 @@ def test_clothing_conflict_winter_plus_short_sleeve():
 
 def test_clothing_shawl_no_time_window():
     """Платок: без month_window → time_window=None."""
-    from app.services.weakCluesService.clothing import clothing_zones
+    from app.services.visualAnalysisService.weakClues.clothing import clothing_zones
 
     zones = clothing_zones(["woman in floral headscarf"], "2026-07-20")
 
@@ -287,7 +287,7 @@ def test_clothing_shawl_no_time_window():
 
 
 def test_collect_weak_clues_includes_tier3():
-    from app.services.weakCluesService.service import collect_weak_clues
+    from app.services.visualAnalysisService.weakClues.service import collect_weak_clues
 
     stages = {
         "visual_analysis": {
@@ -319,8 +319,8 @@ def test_collect_weak_clues_includes_tier3():
 
 def test_tier3_zones_resolve_without_error():
     """Все Tier 3 каналы → resolver не падает и не даёт пустую область."""
-    from app.services.weakCluesService.service import collect_weak_clues
-    from app.core.evidence.contract import enrich_evidence
+    from app.services.visualAnalysisService.weakClues.service import collect_weak_clues
+    from app.core.engine.conclusions.evidence.contract import enrich_evidence
     from app.core.zone.resolver import build_zones, resolve
 
     stages = {
@@ -365,8 +365,8 @@ def test_tier3_zones_resolve_without_error():
 
 def test_tier3_church_point_in_state():
     """Храм даёт point → resolver включает его в active."""
-    from app.services.weakCluesService.service import collect_weak_clues
-    from app.core.evidence.contract import enrich_evidence
+    from app.services.visualAnalysisService.weakClues.service import collect_weak_clues
+    from app.core.engine.conclusions.evidence.contract import enrich_evidence
     from app.core.zone.resolver import build_zones, resolve
 
     stages = {
@@ -409,7 +409,7 @@ def test_tier3_church_point_in_state():
 
 def test_tier3_clothing_conflict_summer():
     """Шуба (окно осень-зима) + футболка (окно лето): окна не пересекаются → conflict."""
-    from app.services.weakCluesService.clothing import clothing_zones
+    from app.services.visualAnalysisService.weakClues.clothing import clothing_zones
     from app.core.zone.resolver import resolve
     from app.core.zone.schema import zone_from_evidence
 

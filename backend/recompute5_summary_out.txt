@@ -1,0 +1,12 @@
+Задание: ef6a09b52e234759843fa5dbab41f8b8
+Стадии: summary
+[summary] старт (run_id=recompute_summary_1796464565)
+  summary: 0% Читаю расшифровку и надписи
+  summary: 40% Выделяю темы и ключевые слова
+  summary: 65% Отбираю тезисы и выводы
+  summary: 85% Собираю краткий обзор
+  summary: 100% Конспект готов
+[summary] готово за 8.1 с
+
+Записано: D:\teamwok\video-service\backend\data\ef6a09b52e234759843fa5dbab41f8b8\job_fixed.json
+EXIT:0

@@ -469,7 +469,7 @@ def _pair_result(
 
     from PIL import Image
 
-    from app.services.odometryService.visual_odometry import (
+    from app.services.placeProfileService.odometry.visual_odometry import (
         VisualOdometry,
     )
 

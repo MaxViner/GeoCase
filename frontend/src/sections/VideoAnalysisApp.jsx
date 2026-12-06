@@ -57,6 +57,7 @@ export default function VideoAnalysisApp() {
                         onError={state.onError}
                         onRetry={state.actions.handleRetry}
                         onReview={state.actions.handleReviewHypothesis}
+                        onRefresh={state.refreshJob}
                     />
 
                     <FooterNav sections={ANALYSIS_SECTIONS} />

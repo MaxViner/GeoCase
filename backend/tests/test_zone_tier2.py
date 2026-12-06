@@ -39,7 +39,7 @@ def _hydro_features():
 
 
 def test_hydro_zone_builds_polygon(monkeypatch):
-    from app.services.geoInspectService import hydro
+    from app.services.geoInspectorService import hydro
 
     monkeypatch.setattr(hydro, "_overpass_hydro", lambda lat, lon, r: _hydro_features())
 
@@ -54,7 +54,7 @@ def test_hydro_zone_builds_polygon(monkeypatch):
 
 
 def test_hydro_zone_empty_when_no_features(monkeypatch):
-    from app.services.geoInspectService import hydro
+    from app.services.geoInspectorService import hydro
 
     monkeypatch.setattr(hydro, "_overpass_hydro", lambda lat, lon, r: [])
 
@@ -62,7 +62,7 @@ def test_hydro_zone_empty_when_no_features(monkeypatch):
 
 
 def test_bridge_near_returns_points(monkeypatch):
-    from app.services.geoInspectService import hydro
+    from app.services.geoInspectorService import hydro
 
     monkeypatch.setattr(hydro, "_overpass_hydro", lambda lat, lon, r: _hydro_features())
 
@@ -74,7 +74,7 @@ def test_bridge_near_returns_points(monkeypatch):
 
 
 def test_hydro_zone_flows_to_shape(monkeypatch):
-    from app.services.geoInspectService import hydro
+    from app.services.geoInspectorService import hydro
 
     monkeypatch.setattr(hydro, "_overpass_hydro", lambda lat, lon, r: _hydro_features())
     zone = hydro.hydro_zone(56.0, 35.0)
@@ -92,7 +92,7 @@ def test_hydro_zone_flows_to_shape(monkeypatch):
 
 
 def test_ice_summer_conflict_is_hard():
-    from app.services.weakCluesService.snow_ice import ice_summer_conflict
+    from app.services.visualAnalysisService.weakClues.snow_ice import ice_summer_conflict
 
     zone = ice_summer_conflict({"ice": 20.0, "snow": 0.0}, "2026-07-15")
 
@@ -102,14 +102,14 @@ def test_ice_summer_conflict_is_hard():
 
 
 def test_ice_no_conflict_in_winter():
-    from app.services.weakCluesService.snow_ice import ice_summer_conflict
+    from app.services.visualAnalysisService.weakClues.snow_ice import ice_summer_conflict
 
     # Лёд + январь — конфликтa нет (лёд зимой естественен).
     assert ice_summer_conflict({"ice": 20.0, "snow": 0.0}, "2026-01-15") is None
 
 
 def test_ice_zone_soft_when_winter():
-    from app.services.weakCluesService.snow_ice import ice_zone
+    from app.services.visualAnalysisService.weakClues.snow_ice import ice_zone
 
     zone = ice_zone({"ice": 15.0}, "2026-02-10", latitude=58.0)
 
@@ -119,7 +119,7 @@ def test_ice_zone_soft_when_winter():
 
 
 def test_ice_zone_none_without_ice():
-    from app.services.weakCluesService.snow_ice import ice_zone
+    from app.services.visualAnalysisService.weakClues.snow_ice import ice_zone
 
     assert ice_zone({"ice": 1.0}, "2026-02-10") is None
 
@@ -127,7 +127,7 @@ def test_ice_zone_none_without_ice():
 def test_ice_conflict_reaches_engine_as_rejection():
     """Жёсткий конфликт лёд+июль: зона с hard=True и летним окном."""
 
-    from app.services.weakCluesService.snow_ice import ice_summer_conflict
+    from app.services.visualAnalysisService.weakClues.snow_ice import ice_summer_conflict
     from app.core.zone.resolver import resolve
 
     conflict = ice_summer_conflict({"ice": 25.0}, "2026-07-20")
@@ -156,7 +156,7 @@ def test_ice_conflict_reaches_engine_as_rejection():
 
 
 def test_landcover_zone_from_labels():
-    from app.services.weakCluesService.landcover import landcover_zone
+    from app.services.visualAnalysisService.weakClues.landcover import landcover_zone
 
     zone = landcover_zone(labels=["mixed forest", "field"])
 
@@ -169,7 +169,7 @@ def test_landcover_zone_from_labels():
 def test_landcover_forest_with_clearing_narrows_band():
     """«Смешанный лес с поляной» → пояс смешанных лесов, не весь регион."""
 
-    from app.services.weakCluesService.landcover import landcover_zone
+    from app.services.visualAnalysisService.weakClues.landcover import landcover_zone
 
     zone = landcover_zone(labels=["mixed forest", "meadow"])
     lat_min = zone["geometry"]["lat_min"]
@@ -180,7 +180,7 @@ def test_landcover_forest_with_clearing_narrows_band():
 
 
 def test_landcover_from_metrics():
-    from app.services.weakCluesService.landcover import covers_from_metrics
+    from app.services.visualAnalysisService.weakClues.landcover import covers_from_metrics
 
     covers = covers_from_metrics({
         "conifer": 8.0,
@@ -195,13 +195,13 @@ def test_landcover_from_metrics():
 
 
 def test_landcover_none_when_nothing():
-    from app.services.weakCluesService.landcover import landcover_zone
+    from app.services.visualAnalysisService.weakClues.landcover import landcover_zone
 
     assert landcover_zone(labels=[], metrics={}) is None
 
 
 def test_landcover_zone_flows_to_shape():
-    from app.services.weakCluesService.landcover import landcover_zone
+    from app.services.visualAnalysisService.weakClues.landcover import landcover_zone
 
     zone = landcover_zone(labels=["mixed_forest"])
     ev = {"kind": "water", "details": {"zone": zone}, "confidence": 0.5}
@@ -215,7 +215,7 @@ def test_landcover_zone_flows_to_shape():
 
 
 def test_frog_zone_requires_water_gate():
-    from app.services.weakCluesService.sound_bio import bio_zone
+    from app.services.visualAnalysisService.weakClues.sound_bio import bio_zone
 
     # Лягушка без воды в сцене — ворота не пропускают.
     assert bio_zone("frog", month=6, confidence=0.8, scene_classes=["forest"]) is None
@@ -227,21 +227,21 @@ def test_frog_zone_requires_water_gate():
 
 
 def test_cricket_rejects_low_confidence():
-    from app.services.weakCluesService.sound_bio import bio_zone
+    from app.services.visualAnalysisService.weakClues.sound_bio import bio_zone
 
     # Сверчок ниже порога уверенности таблицы — не заводится.
     assert bio_zone("cricket", month=7, confidence=0.2, scene_classes=["field"]) is None
 
 
 def test_cicada_out_of_season_rejected():
-    from app.services.weakCluesService.sound_bio import bio_zone
+    from app.services.visualAnalysisService.weakClues.sound_bio import bio_zone
 
     # Цикада в январе (вне месяцев активности) — отбраковка.
     assert bio_zone("cicada", month=1, confidence=0.9, scene_classes=["forest"]) is None
 
 
 def test_bio_zones_from_sounds_splits_rejected():
-    from app.services.weakCluesService.sound_bio import bio_zones_from_sounds
+    from app.services.visualAnalysisService.weakClues.sound_bio import bio_zones_from_sounds
 
     sounds = [
         {"label": "frog", "max_confidence": 0.8},
@@ -256,7 +256,7 @@ def test_bio_zones_from_sounds_splits_rejected():
 
 
 def test_woodpecker_confirms_forest_band():
-    from app.services.weakCluesService.sound_bio import bio_zone
+    from app.services.visualAnalysisService.weakClues.sound_bio import bio_zone
 
     zone = bio_zone("woodpecker", month=5, confidence=0.7, scene_classes=["forest"])
 
@@ -268,7 +268,7 @@ def test_woodpecker_confirms_forest_band():
 
 
 def test_relief_zone_flat_horizon():
-    from app.services.weakCluesService.relief import relief_zone
+    from app.services.visualAnalysisService.weakClues.relief import relief_zone
 
     zone = relief_zone(
         {"horizon_ratio": 0.6, "upper_texture": 8.0},
@@ -281,14 +281,14 @@ def test_relief_zone_flat_horizon():
 
 
 def test_relief_zone_none_when_unknown():
-    from app.services.weakCluesService.relief import relief_zone
+    from app.services.visualAnalysisService.weakClues.relief import relief_zone
 
     # Нет данных горизонта/текстуры → не определяем.
     assert relief_zone({}, scene_classes=[]) is None
 
 
 def test_slope_penalty_hilly_cell_for_flat_frame():
-    from app.services.weakCluesService.relief import slope_penalty
+    from app.services.visualAnalysisService.weakClues.relief import slope_penalty
 
     # Точка в холмистой ячейке (57.5, 36) при ожидании «плоско» → штраф.
     penalty = slope_penalty(57.5, 36.0, expect_flat=True)
@@ -298,7 +298,7 @@ def test_slope_penalty_hilly_cell_for_flat_frame():
 
 
 def test_slope_penalty_flat_cell_ok():
-    from app.services.weakCluesService.relief import slope_penalty
+    from app.services.visualAnalysisService.weakClues.relief import slope_penalty
 
     # Точка в равнинной ячейке при ожидании «плоско» → нет штрафа.
     penalty = slope_penalty(56.5, 31.0, expect_flat=True)
@@ -307,7 +307,7 @@ def test_slope_penalty_flat_cell_ok():
 
 
 def test_relief_zone_flows_to_shape():
-    from app.services.weakCluesService.relief import relief_zone
+    from app.services.visualAnalysisService.weakClues.relief import relief_zone
 
     zone = relief_zone({"horizon_ratio": 0.6, "upper_texture": 8.0})
     ev = {"kind": "terrain", "details": {"zone": zone}, "confidence": 0.5}
@@ -321,10 +321,10 @@ def test_relief_zone_flows_to_shape():
 
 
 def test_all_tier2_zones_intersect(monkeypatch):
-    from app.services.geoInspectService import hydro
-    from app.services.weakCluesService.landcover import landcover_zone
-    from app.services.weakCluesService.sound_bio import bio_zone
-    from app.services.weakCluesService.relief import relief_zone
+    from app.services.geoInspectorService import hydro
+    from app.services.visualAnalysisService.weakClues.landcover import landcover_zone
+    from app.services.visualAnalysisService.weakClues.sound_bio import bio_zone
+    from app.services.visualAnalysisService.weakClues.relief import relief_zone
 
     monkeypatch.setattr(hydro, "_overpass_hydro", lambda lat, lon, r: _hydro_features())
 

@@ -96,14 +96,20 @@ const IMPORTANCE_BADGE = {
     низкая: null,
 };
 
-function SoundCard({ item, onSeek }) {
+// Водные классы AudioSet: без визуальной воды это фон/блик, а не
+// подтверждённый водоём (ТЗ 4.mp4, E7).
+const WATER_SOUND_RE = /water|stream|ocean|wave|waterfall|river|lake|вод|руч|рек|озер|океан|волн|прибой/i;
+
+function SoundCard({ item, onSeek, tone = "confirmed" }) {
     const [expanded, setExpanded] = useState(false);
     const icon = SOUND_ICONS[item.kind] || "🔊";
     const intervals = item.intervals || [];
-    const importance = IMPORTANCE_BADGE[item.importance];
+    const importance = tone === "confirmed"
+        ? IMPORTANCE_BADGE[item.importance]
+        : null;
 
     return (
-        <div className="sound-card">
+        <div className={`sound-card${tone === "rejected" ? " is-rejected" : ""}`}>
             <button
                 type="button"
                 className="sound-card__header"
@@ -119,12 +125,22 @@ function SoundCard({ item, onSeek }) {
                                 {importance.label}
                             </span>
                         )}
+                        {tone === "weak" && (
+                            <span className="sound-card__badge sound-card__badge--weak">
+                                слабая улика
+                            </span>
+                        )}
                     </div>
                     <span className="sound-card__meta">
                         {item.count} участк. · {item.total_seconds} с
                         {item.max_confidence != null && (
                             <span className="sound-card__conf">
                                 {" "}· до {Math.round(item.max_confidence * 100)}%
+                            </span>
+                        )}
+                        {tone === "rejected" && item.reject_reason && (
+                            <span className="sound-card__reason">
+                                {" "}· {item.reject_reason}
                             </span>
                         )}
                     </span>
@@ -163,6 +179,31 @@ export default function SoundPanel({ job, onSeek, embedded = false }) {
     const totalSounds = useMemo(
         () => sounds.reduce((sum, item) => sum + (item.count || 0), 0),
         [sounds],
+    );
+
+    const visual = job?.stages?.visual_analysis?.result || {};
+    const hasVisualWater = (visual.unique_geo_clues || []).some(
+        (item) => item.type === "water"
+            || /^(water|river|lake|sea|river or stream)$/i.test(item.label || ""),
+    );
+
+    const isWaterSound = (item) => (
+        WATER_SOUND_RE.test(`${item.kind || ""} ${item.label_ru || ""}`)
+    );
+
+    // Подтверждённые: accepted, но водные классы — только при
+    // визуальной воде. Слабая улика: короткое, но очень уверенное
+    // событие (сверчки). Остальное — «не подтверждено».
+    const confirmedSounds = sounds.filter(
+        (item) => item.accepted && !(isWaterSound(item) && !hasVisualWater),
+    );
+    const weakSounds = sounds.filter(
+        (item) => !confirmedSounds.includes(item)
+            && (item.max_confidence || 0) >= 0.85
+            && (item.total_seconds || 0) >= 0.8,
+    );
+    const rejectedSounds = sounds.filter(
+        (item) => !confirmedSounds.includes(item) && !weakSounds.includes(item),
     );
 
     if (!stage) return null;
@@ -256,17 +297,68 @@ export default function SoundPanel({ job, onSeek, embedded = false }) {
             {hasSounds && (
                 <>
                     <h4 className="audio-panel__section-title">
-                        Идентифицированные звуки
+                        Подтверждённые звуки
                     </h4>
-                    <div className="sound-list">
-                        {sounds.map((item) => (
-                            <SoundCard
-                                key={`${item.kind}-${item.label_ru}`}
-                                item={item}
-                                onSeek={onSeek}
-                            />
-                        ))}
-                    </div>
+                    {confirmedSounds.length > 0 ? (
+                        <div className="sound-list">
+                            {confirmedSounds.map((item) => (
+                                <SoundCard
+                                    key={`confirmed-${item.kind}-${item.label_ru}`}
+                                    item={item}
+                                    onSeek={onSeek}
+                                />
+                            ))}
+                        </div>
+                    ) : (
+                        <p className="muted">
+                            Подтверждённых звуков нет: слабые и водные
+                            классы без визуальной воды перенесены ниже.
+                        </p>
+                    )}
+
+                    {weakSounds.length > 0 && (
+                        <>
+                            <h4 className="audio-panel__section-title">
+                                Слабая улика
+                            </h4>
+                            <p className="muted">
+                                Короткие, но уверенные события: сезонная
+                                подсказка, а не подтверждённый объект.
+                            </p>
+                            <div className="sound-list">
+                                {weakSounds.map((item) => (
+                                    <SoundCard
+                                        key={`weak-${item.kind}-${item.label_ru}`}
+                                        item={item}
+                                        onSeek={onSeek}
+                                        tone="weak"
+                                    />
+                                ))}
+                            </div>
+                        </>
+                    )}
+
+                    {rejectedSounds.length > 0 && (
+                        <details className="audio-panel__rejected">
+                            <summary>
+                                Не подтверждено ({rejectedSounds.length})
+                            </summary>
+                            <p className="muted">
+                                Фантомы и слабые классы: показаны с
+                                причиной отбраковки, но не как факт.
+                            </p>
+                            <div className="sound-list">
+                                {rejectedSounds.map((item) => (
+                                    <SoundCard
+                                        key={`rejected-${item.kind}-${item.label_ru}`}
+                                        item={item}
+                                        onSeek={onSeek}
+                                        tone="rejected"
+                                    />
+                                ))}
+                            </div>
+                        </details>
+                    )}
                 </>
             )}
 

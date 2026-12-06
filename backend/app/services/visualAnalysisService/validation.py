@@ -22,6 +22,15 @@ WATER_LABELS = {
     "river or stream",
 }
 
+MOUNTAIN_LABELS = {
+    "mountain",
+    "mountains",
+    "mountain range",
+    "hill",
+    "cliff",
+    "rocky mountain",
+}
+
 CAR_LABELS = {
     "car",
     "bus",
@@ -140,21 +149,83 @@ def evidence(frame: dict) -> dict:
         "car_mask": car_mask,
         "vegetation_mask": vegetation_mask,
         "vegetation_metric": round(float(metrics.get("vegetation") or 0.0), 2),
+        "sky_metric": round(float(metrics.get("sky") or 0.0), 2),
+        "horizon_ratio": round(float(metrics.get("horizon_ratio") or 0.0), 3),
+        "upper_texture": round(float(metrics.get("upper_texture") or 0.0), 2),
+        "gray_metric": round(float(metrics.get("gray") or 0.0), 2),
+        "saturation_metric": round(float(metrics.get("saturation") or 0.0), 2),
+        "skin_metric": round(float(metrics.get("skin") or 0.0), 2),
+        "metal_metric": round(float(metrics.get("metal") or 0.0), 2),
     }
 
 
-def has_water(frame: dict) -> bool:
-    """Вода подтверждена и маской, и цветовой метрикой.
+def has_outdoor_context(frame: dict) -> bool:
+    """Есть ли открытый контекст: растительность, небо или горизонт."""
 
-    Одна маска без метрики ловит блики металла и серебристый кузов;
-    одна метрика без маски ловит синюю одежду и тени. Нужны обе.
-    """
+    metrics = frame.get("metrics") or {}
+
+    # Старые/минимальные кадры могут не иметь этих метрик. Тогда
+    # контекст неизвестен, и мы не отбраковываем воду только из-за
+    # отсутствия полей.
+    if not any(
+        key in metrics
+        for key in ("vegetation", "sky", "horizon_ratio")
+    ):
+        return True
 
     data = evidence(frame)
 
     return (
+        data["vegetation_metric"] >= 5.0
+        or data["sky_metric"] >= 3.0
+        or 0.15 <= data["horizon_ratio"] <= 0.85
+    )
+
+
+def is_metal_like(frame: dict) -> bool:
+    """Кадр похож на крупный серый металл/блик, а не на воду/гору."""
+
+    data = evidence(frame)
+
+    return (
+        data["gray_metric"] >= 55.0
+        and data["saturation_metric"] <= 35.0
+    )
+
+
+def has_water(frame: dict) -> bool:
+    """Вода подтверждена маской, цветом и открытым контекстом.
+
+    Одна маска без метрики ловит блики металла и серебристый кузов;
+    одна метрика без маски ловит синюю одежду и тени. Нужны обе, а
+    также открытый контекст (берег, растительность, небо) и не
+    металлическая текстура (ТЗ 4.mp4, E3).
+    """
+
+    data = evidence(frame)
+    horizon_known = "horizon_ratio" in (frame.get("metrics") or {})
+
+    return (
         data["water_mask"] >= MIN_WATER_AREA
         and data["water_metric"] >= 2.0
+        and has_outdoor_context(frame)
+        and (
+            not horizon_known
+            or 0.15 <= data["horizon_ratio"] <= 0.80
+        )
+        and not is_metal_like(frame)
+    )
+
+
+def has_mountain(frame: dict) -> bool:
+    """Гора подтверждена небом, горизонтом и верхней текстурой (B3)."""
+
+    data = evidence(frame)
+
+    return (
+        data["sky_metric"] >= 5.0
+        and 0.15 <= data["horizon_ratio"] <= 0.70
+        and data["upper_texture"] >= 12.0
     )
 
 
@@ -218,9 +289,39 @@ def validate_clue(
             return True, None
 
         data = evidence(frame)
+
+        if is_metal_like(frame):
+            return False, (
+                "вода не подтверждена: серый металл/блик "
+                f"(серое {data['gray_metric']:.0f}%, "
+                f"насыщенность {data['saturation_metric']:.0f}%)"
+            )
+
+        if not has_outdoor_context(frame):
+            return False, "вода не подтверждена: нет открытого контекста (берег/небо)"
+
+        if not 0.15 <= data["horizon_ratio"] <= 0.80:
+            return False, (
+                "вода не подтверждена: горизонт вне диапазона "
+                f"({data['horizon_ratio']:.2f})"
+            )
+
         return False, (
             "вода не подтверждена одновременно маской и цветом "
             f"(маска {data['water_mask']:.1f}%, цвет {data['water_metric']:.1f}%)"
+        )
+
+    if label in MOUNTAIN_LABELS or type_name in {"mountain", "natural_landmark"}:
+        if has_mountain(frame):
+            return True, None
+
+        data = evidence(frame)
+
+        return False, (
+            "гора не подтверждена: нужны небо, горизонт и верхняя "
+            f"текстура (небо {data['sky_metric']:.1f}%, "
+            f"горизонт {data['horizon_ratio']:.2f}, "
+            f"текстура {data['upper_texture']:.1f}%)"
         )
 
     if label in BUILDING_LABELS or type_name == "building_ruin":
@@ -343,7 +444,15 @@ def is_resolvable(clue: dict) -> bool:
     }:
         return True
 
-    if type_name in {"natural_landmark", "industrial", "signage"}:
+    if type_name in {
+        "natural_landmark",
+        "industrial",
+        "signage",
+        "estate",
+        "church",
+        "foundation",
+        "architecture",
+    }:
         return True
 
     if type_name == "building_ruin":

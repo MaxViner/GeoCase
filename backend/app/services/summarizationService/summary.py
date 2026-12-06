@@ -14,7 +14,7 @@ from __future__ import annotations
 from collections import Counter
 
 from app.storage import StorageService
-from app.services import text_sources
+from app.services.visualAnalysisService import text_sources
 from app.services.visualAnalysisService.validation import (
     canonical_entity,
     is_resolvable,
@@ -217,6 +217,32 @@ def _objects(stages: dict) -> list[dict]:
     ]
 
 
+def _hydro_details(stages: dict) -> dict:
+    """Геометрия воды (4.4): река, ширина, параллельная тропинка.
+
+    Улика уже собрана визуальным каналом; здесь она переиспользуется
+    для Конспекта. Сеть не используется, а диапазон ширины остаётся
+    поисковым интервалом, а не измерением.
+    """
+
+    visual = stages.get("visual_analysis", {}).get("result") or {}
+
+    try:
+        from app.services.visualAnalysisService.weakClues.hydro import (
+            build_hydro_clue,
+        )
+    except ImportError:
+        return {}
+
+    duration = float(
+        ((stages.get("prepare") or {}).get("result") or {}).get("duration")
+        or 0.0
+    )
+    clue = build_hydro_clue(visual, duration)
+
+    return (clue or {}).get("details") or {}
+
+
 def _location_clues(stages: dict) -> list[dict]:
     """Собрать все локационные улики для Конспекта и отчёта.
 
@@ -348,6 +374,171 @@ def _location_clues(stages: dict) -> list[dict]:
                 timestamps=[],
             )
 
+    # Архитектурные ориентиры: усадьба, церковь, фундамент, тропинка
+    # и сезон. Это главные зацепки кейса; они не должны оставаться
+    # только внутри visual_analysis.
+    landmarks = visual.get("landmarks") or []
+    landmark_by_kind = {
+        str(item.get("kind")): item
+        for item in landmarks
+        if isinstance(item, dict) and item.get("kind")
+    }
+    manor = landmark_by_kind.get("manor")
+
+    if manor:
+        church = landmark_by_kind.get("church")
+        path = landmark_by_kind.get("path")
+        foundation = landmark_by_kind.get("foundation")
+        features = [
+            str(value)
+            for value in (manor.get("features") or [])
+            if value
+        ]
+        description_parts = []
+
+        if manor.get("floors"):
+            description_parts.append(f"{manor['floors']} этажа")
+
+        if manor.get("material"):
+            description_parts.append(str(manor["material"]))
+
+        if features:
+            description_parts.append(
+                "признаки: " + ", ".join(features[:5])
+            )
+
+        if manor.get("quote"):
+            description_parts.append(
+                f"речь: «{manor['quote']}»"
+            )
+
+        add(
+            kind="estate",
+            label="manor",
+            label_ru=str(
+                manor.get("label_ru")
+                or "Двухэтажная каменная усадьба"
+            ),
+            description="; ".join(description_parts),
+            confidence=0.85 if manor.get("visual_confirmed") else 0.5,
+            priority="high",
+            source=str(manor.get("source") or "visual"),
+            timestamps=list(manor.get("timestamps") or []),
+            evidence={
+                "floors": manor.get("floors"),
+                "material": manor.get("material"),
+                "features": features,
+                "bbox": manor.get("bbox"),
+                "visual_confirmed": bool(
+                    manor.get("visual_confirmed")
+                ),
+                "speech_quote": manor.get("quote"),
+                "church": church,
+                "path": path,
+                "foundation": foundation,
+            },
+        )
+
+    church = landmark_by_kind.get("church")
+
+    if church:
+        confirmed = bool(church.get("visual_confirmed"))
+        add(
+            kind="church",
+            label="church landmark",
+            label_ru=str(church.get("label_ru") or "Церковь"),
+            description=(
+                "Подтверждена кадром."
+                if confirmed
+                else (
+                    "Кадром не подтверждена; "
+                    + str(
+                        church.get("note")
+                        or "версия по речи."
+                    )
+                )
+            ),
+            confidence=0.8 if confirmed else 0.45,
+            priority="medium",
+            source="visual" if confirmed else "speech",
+            timestamps=list(church.get("timestamps") or []),
+            evidence={
+                "visual_confirmed": confirmed,
+                "quote": church.get("quote"),
+                "note": church.get("note"),
+                "bbox": church.get("bbox"),
+            },
+        )
+
+    foundation = landmark_by_kind.get("foundation")
+
+    if foundation:
+        add(
+            kind="foundation",
+            label="foundation",
+            label_ru=str(
+                foundation.get("label_ru")
+                or "Фундамент и остатки кладки"
+            ),
+            description=(
+                "Остатки кладки или фундамента на сценовых кадрах."
+            ),
+            confidence=0.75,
+            priority="high",
+            source="visual",
+            timestamps=list(foundation.get("timestamps") or []),
+            evidence={
+                "bbox": foundation.get("bbox"),
+                "visual_confirmed": True,
+            },
+        )
+
+    path = landmark_by_kind.get("path")
+
+    if path:
+        add(
+            kind="path",
+            label="path or track",
+            label_ru=str(
+                path.get("label_ru") or "Прямая тропинка"
+            ),
+            description=str(
+                path.get("note") or "Тропинка видна на кадрах."
+            ),
+            confidence=0.7,
+            priority="medium",
+            source="visual",
+            timestamps=list(path.get("timestamps") or []),
+            evidence={
+                "bbox": path.get("bbox"),
+                "visual_confirmed": True,
+            },
+        )
+
+    season = landmark_by_kind.get("season")
+
+    if season:
+        add(
+            kind="phenology",
+            label="season",
+            label_ru=str(
+                season.get("label_ru") or "Сезон по речи"
+            ),
+            description=(
+                f"По речи: «{season.get('quote')}»; не измерение."
+                if season.get("quote")
+                else "Сезон назван в речи; не измерение."
+            ),
+            confidence=0.4,
+            priority="low",
+            source="speech",
+            timestamps=list(season.get("timestamps") or []),
+            evidence={
+                "quote": season.get("quote"),
+                "visual_confirmed": False,
+            },
+        )
+
     place = stages.get("place_profile", {}).get("result") or {}
     road = (place.get("road") or {}).get("summary") or {}
 
@@ -376,6 +567,48 @@ def _location_clues(stages: dict) -> list[dict]:
             source="place_profile",
             timestamps=[],
         )
+
+    hydro = _hydro_details(stages)
+
+    if hydro:
+        # Вода в Конспекте должна нести не только маску, но и
+        # геометрию места: поисковый интервал ширины и признак
+        # параллельной тропинки. Диапазон явно помечается как
+        # поисковый, чтобы отчёт не выдавал его за измерение.
+        for entry in collected.values():
+            is_water = entry.get("kind") == "water" or (
+                "river" in str(entry.get("label") or "").casefold()
+            )
+
+            if not is_water:
+                continue
+
+            evidence = entry.setdefault("evidence", {})
+            width = evidence.get("width")
+
+            if not isinstance(width, dict):
+                width = {}
+
+            if hydro.get("river_width_m"):
+                width["river_width_m"] = hydro["river_width_m"]
+
+            width["width_source"] = hydro.get("width_source")
+            width["river_like"] = hydro.get("river_like")
+            width["parallel_path"] = hydro.get("parallel_path")
+
+            if hydro.get("width_note"):
+                width["note"] = hydro["width_note"]
+
+            evidence["width"] = width
+            geometry = str(hydro.get("geometry_text") or "").strip()
+
+            if geometry and geometry not in str(
+                entry.get("description") or ""
+            ):
+                base = str(entry.get("description") or "").strip()
+                entry["description"] = (
+                    f"{base} Геометрия места: {geometry}."
+                ).strip()
 
     rank = {"high": 0, "medium": 1, "low": 2}
 
@@ -455,6 +688,37 @@ def _analytical_report(
         str(item.get("label") or "") for item in objects
     ).casefold()
 
+    # Архитектурные ориентиры берём напрямую из visual_analysis:
+    # Конспект не должен зависеть только от текстовых совпадений.
+    visual = stages.get("visual_analysis", {}).get("result") or {}
+    landmarks = visual.get("landmarks") or []
+    landmark_kinds = {
+        str(item.get("kind"))
+        for item in landmarks
+        if isinstance(item, dict) and item.get("kind")
+    }
+    manor_item = next(
+        (item for item in landmarks
+         if isinstance(item, dict) and item.get("kind") == "manor"),
+        {},
+    )
+    church_item = next(
+        (item for item in landmarks
+         if isinstance(item, dict) and item.get("kind") == "church"),
+        {},
+    )
+    season_item = next(
+        (item for item in landmarks
+         if isinstance(item, dict) and item.get("kind") == "season"),
+        {},
+    )
+    has_manor = "manor" in landmark_kinds or "estate" in types
+    has_church = "church" in landmark_kinds or "church" in types
+    has_foundation = (
+        "foundation" in landmark_kinds or "foundation" in types
+    )
+    has_season = "season" in landmark_kinds or "season" in labels
+
     has_water = (
         "river or stream" in labels
         or "water" in types
@@ -476,7 +740,11 @@ def _analytical_report(
         or "phenology" in types
         or "трав" in text
     )
-    has_path = "path or track" in labels or "тропин" in text
+    has_path = (
+        "path or track" in labels
+        or "path" in landmark_kinds
+        or "тропин" in text
+    )
     has_road = (
         "road" in labels
         or "asphalt road or dirt road" in labels
@@ -527,6 +795,23 @@ def _analytical_report(
     if has_ruin:
         visible.append("остатки строения, стены или кладки")
 
+    if has_manor:
+        visible.append("двухэтажная каменная усадьба (кадры)")
+
+    if has_church:
+        visible.append(
+            "церковь (кадр)"
+            if church_item.get("visual_confirmed")
+            else "церковь (по речи, версия)"
+        )
+
+    if has_foundation:
+        visible.append("фундамент и остатки кладки")
+
+    if has_season:
+        label = str(season_item.get("label_ru") or "сезон")
+        visible.append(f"{label} (по речи, не измерение)")
+
     if has_rock:
         visible.append("камни и открытая земля")
 
@@ -540,6 +825,11 @@ def _analytical_report(
         visible.append("выраженных ориентиров не найдено")
 
     evidence = stages.get("location_evidence", {}).get("result") or {}
+
+    # Стадия кладёт гипотезы в dossier; на верхнем уровне остаются
+    # artifact/note. Без разворота search_area всегда был пустым.
+    if isinstance(evidence.get("dossier"), dict):
+        evidence = evidence["dossier"]
     hypotheses = evidence.get("hypotheses") or []
     cells = []
     lat_values = []
@@ -598,7 +888,13 @@ def _analytical_report(
 
     forest = has_birch or has_conifer or has_broadleaf
 
-    if has_ruin and has_road:
+    if has_manor:
+        candidate_types = [
+            "двухэтажная каменная усадьба с церковью рядом",
+            "усадьба с парком и подъездной тропинкой",
+            "фундамент и остатки кладки усадебного дома",
+        ]
+    elif has_ruin and has_road:
         candidate_types = [
             "исчезнувшая малодворная деревня у действующей дороги",
             "заброшенное строение или фундамент у дороги",
@@ -658,6 +954,13 @@ def _analytical_report(
             "Есть прямая координатная улика. Проверьте её на карте и "
             "сопоставьте с кадрами; остальные версии — резервные."
         )
+    elif has_manor:
+        verdict = (
+            "В кадре двухэтажная каменная усадьба; церковь названа в "
+            "речи (кадром не подтверждена), рядом видна тропинка. "
+            "Точных координат нет: искать усадьбу с церковью и парком "
+            "в регионе поиска (по умолчанию Тверская область)."
+        )
     else:
         verdict = (
             "Точные координаты по этим кадрам не определяются: нет GPS, "
@@ -666,18 +969,34 @@ def _analytical_report(
             "нарезкой из разных съёмок."
         )
 
-    verification = [
-        "Открыть исторические карты (Генштаб, Шуберт) и найти дорогу "
-        "и контур поселения в районе поиска.",
-        "Посчитать число дворов и построек на старой карте и сравнить "
-        "с видимыми остатками.",
-        "Проверить спутниковые снимки 2005–2010 годов: следы фундаментов, "
-        "сад, плодовые деревья, колеи и канавы.",
-        "Сопоставить направление дороги и примыканий с OSM и соседними "
-        "кадрами.",
-        "Проверить, нет ли жилой застройки в найденных кандидатах: "
-        "остатки должны быть заброшены.",
-    ]
+    if has_manor:
+        verification = [
+            "Найти на исторических картах (Генштаб, Шуберт) усадьбу "
+            "с церковью и парком в районе поиска.",
+            "Сопоставить двухэтажный каменный дом с кадрами: этажность, "
+            "камень/кирпич, колонны, балкон, ставни.",
+            "Проверить церковь рядом: на карте и на спутнике, не только "
+            "по речи; расстояние ~200 м — версия, а не измерение.",
+            "Проверить фундамент и остатки кладки на спутнике "
+            "2005–2010 годов и на местности.",
+            "Сопоставить прямую тропинку от дома к церкви или парку "
+            "с планом усадьбы.",
+            "Убедиться, что рядом нет жилой застройки, а сохранившиеся "
+            "постройки относятся к усадебному комплексу.",
+        ]
+    else:
+        verification = [
+            "Открыть исторические карты (Генштаб, Шуберт) и найти дорогу "
+            "и контур поселения в районе поиска.",
+            "Посчитать число дворов и построек на старой карте и сравнить "
+            "с видимыми остатками.",
+            "Проверить спутниковые снимки 2005–2010 годов: следы фундаментов, "
+            "сад, плодовые деревья, колеи и канавы.",
+            "Сопоставить направление дороги и примыканий с OSM и соседними "
+            "кадрами.",
+            "Проверить, нет ли жилой застройки в найденных кандидатах: "
+            "остатки должны быть заброшены.",
+        ]
 
     helpful_data = [
         "крупный план дорожного знака или километрового столба",
@@ -695,6 +1014,37 @@ def _analytical_report(
         for item in (rejected or [])
     ]
 
+    hydro = _hydro_details(stages)
+    geometry = (
+        {
+            "river_width_m": hydro.get("river_width_m"),
+            "width_source": hydro.get("width_source"),
+            "parallel_path": hydro.get("parallel_path"),
+            "text": hydro.get("geometry_text"),
+        }
+        if hydro
+        else None
+    )
+
+    # Отдельный блок ориентиров: что подтверждено кадром, а что —
+    # только речью. bbox даёт интерфейсу рамку на кадре.
+    landmark_report = []
+
+    for item in landmarks:
+        if not isinstance(item, dict) or not item.get("kind"):
+            continue
+
+        landmark_report.append({
+            "kind": item.get("kind"),
+            "label_ru": item.get("label_ru"),
+            "source": item.get("source"),
+            "visual_confirmed": bool(item.get("visual_confirmed")),
+            "bbox": item.get("bbox"),
+            "timestamps": list(item.get("timestamps") or []),
+            "quote": item.get("quote"),
+            "note": item.get("note"),
+        })
+
     return {
         "verdict": verdict,
         "visible_clues": visible,
@@ -705,6 +1055,8 @@ def _analytical_report(
         "rejection_lines": rejection_lines[:24],
         "rejected_count": len(rejected or []),
         "clue_count": len(clues),
+        "geometry": geometry,
+        "landmarks": landmark_report,
     }
 
 

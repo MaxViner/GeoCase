@@ -84,6 +84,119 @@ def _geojson_bbox(geometry) -> list[float] | None:
     return [min(xs), min(ys), max(xs), max(ys)]
 
 
+def _river_target(values: dict) -> tuple[float, float]:
+    """Целевой диапазон ширины: из улики или класс кейса 5."""
+
+    details = (values.get("hydro_clue") or {}).get("details") or {}
+    width = details.get("river_width_m") or values.get("river_width_m")
+
+    if isinstance(width, (list, tuple)) and len(width) >= 2:
+        try:
+            low = float(width[0])
+            high = float(width[1])
+        except (TypeError, ValueError):
+            low = high = 0.0
+
+        if low > 0 and high > 0:
+            return (min(low, high), max(low, high))
+
+    from app.services.geoInspectorService.hydro import RIVER_WIDTH_TARGET_M
+
+    return RIVER_WIDTH_TARGET_M
+
+
+def _river_layers(
+    values: dict,
+    candidates: list[dict],
+    area,
+    zone_geometry,
+) -> dict | None:
+    """Сетевой поиск рек нужной ширины вокруг опорных точек.
+
+    Канал включается только при подтверждённой воде и ``use_network``.
+    Сеть недоступна — возвращает ``None`` (стадия деградирует молча).
+    """
+
+    if not values.get("hydro_clue"):
+        return None
+
+    if not values.get("use_network", True):
+        return None
+
+    try:
+        from app.services.geoInspectorService import hydro
+    except ImportError:
+        return None
+
+    target = _river_target(values)
+    parallel_hint = bool(
+        ((values.get("hydro_clue") or {}).get("details") or {}).get(
+            "parallel_path"
+        )
+    )
+    anchors: list[tuple[float, float]] = []
+
+    for item in _top_candidates(candidates, 1):
+        try:
+            anchors.append((float(item["lat"]), float(item["lon"])))
+        except (TypeError, ValueError):
+            continue
+
+    if not anchors and area:
+        center = center_of(area)
+
+        if center:
+            anchors.append(center)
+
+    if not anchors:
+        return None
+
+    collected: dict = {
+        "available": True,
+        "target_width_m": list(target),
+        "zones": [],
+        "features": [],
+        "rivers": [],
+        "intersections": [],
+        "parallel_paths": [],
+        "parallel_path": False,
+    }
+    seen: set = set()
+
+    for latitude, longitude in anchors[:1]:
+        try:
+            data = hydro.river_zones(
+                latitude,
+                longitude,
+                target_width_m=target,
+                parallel_path=parallel_hint,
+                zone_geometry=zone_geometry,
+            )
+        except Exception:  # сеть/парсинг — канал молчит
+            continue
+
+        if not data:
+            continue
+
+        for zone in data.get("zones") or []:
+            key = zone.get("id")
+
+            if key in seen:
+                continue
+
+            seen.add(key)
+            collected["zones"].append(zone)
+
+        for key in ("features", "rivers", "intersections", "parallel_paths"):
+            collected[key].extend(data.get(key) or [])
+
+    collected["parallel_path"] = any(
+        item.get("parallel_path") for item in collected["rivers"]
+    )
+
+    return collected
+
+
 def localize(
     values: dict,
     geo: dict | None = None,
@@ -176,11 +289,45 @@ def localize(
     # 2. Кандидаты и их отношение к области.
     candidates = build_candidates(values, geo)
 
+    # 2a. 4.4 Реки нужной ширины: зоны вокруг рек и параллельные
+    # тропинки. Слой необязательный; без воды канал молчит.
+    river_layers = _river_layers(values, candidates, area, zone_geometry)
+
+    if river_layers and river_layers.get("zones"):
+        river_bbox = union([
+            _geojson_bbox(item.get("geometry"))
+            for item in river_layers["zones"]
+        ])
+
+        if river_bbox:
+            narrowed = intersect(area, river_bbox) if area else river_bbox
+
+            if narrowed:
+                area = narrowed
+                steps.append({"kind": "river_zone", "bbox": narrowed})
+            else:
+                conflicts.append({
+                    "kind": "river_zone",
+                    "detail": (
+                        "Реки нужной ширины не пересекаются с текущей "
+                        "областью: слой рек показан отдельно, область "
+                        "не сужена."
+                    ),
+                })
+                degradations.append(
+                    "Речная зона не пересеклась с областью поиска: "
+                    "слой показан отдельно, область оставлена прежней."
+                )
+
     for item in candidates:
         item["in_area"] = bool(area and intersect(area, item["bbox"]))
         item["excluded"] = any(
             intersect(item["bbox"], box) for box in excluded
         )
+
+    # 2b. Раздел 6 (TZ 6.3/6.4/6.10): сетевые фильтры кандидатов.
+    if values.get("use_network", True) and candidates:
+        _section6_filters(values, candidates, conflicts, degradations)
 
     usable = [
         item for item in candidates
@@ -278,6 +425,7 @@ def localize(
         resolution=resolution,
         zone_geometry=zone_geometry,
         zone_area=values.get("zone_area_km2"),
+        river_features=(river_layers or {}).get("features") or [],
     )
 
     return {
@@ -310,6 +458,7 @@ def localize(
         "degradations": degradations + list(geo.get("degradations") or []),
         "external_links": _links(coordinates, final_area),
         "geojson": geojson,
+        "hydro": _hydro_summary(river_layers),
     }
 
 
@@ -627,6 +776,95 @@ def _plan(
     return plan[:8]
 
 
+# Сколько верхних кандидатов проверять сетью (Overpass дорог/мостов).
+SECTION6_MAX_CANDIDATES = 5
+# Штраф кандидату, у которого рядом нет видимого в кадре моста.
+BRIDGE_MISS_PENALTY = 0.75
+
+
+def _top_candidates(candidates: list[dict], limit: int) -> list[dict]:
+    """Верхние по уверенности кандидаты с координатами (для сети)."""
+
+    scored = [
+        item for item in candidates
+        if item.get("lat") is not None and item.get("lon") is not None
+    ]
+    scored.sort(key=lambda item: float(item.get("confidence") or 0.0), reverse=True)
+
+    return scored[:limit]
+
+
+def _section6_filters(values, candidates, conflicts, degradations) -> None:
+    """Сетевые фильтры кандидатов раздела 6 (TZ 6.3/6.4/6.10).
+
+    Меняет confidence кандидатов на месте; сеть недоступна — канал
+    молчит (деградирует без падения стадии). Каждый фильтр включается
+    только при наличии своего сигнала из ``_section6_signals``.
+    """
+
+    if not candidates:
+        return
+
+    # 6.3 Класс дороги: в округе кандидата должна быть дорога нужного
+    # highway-класса (Overpass). Понижает кандидатов без подтверждения.
+    inferred = values.get("road_class_inferred")
+
+    if isinstance(inferred, dict) and inferred.get("highway"):
+        try:
+            from app.services.geoInspectorService import roads
+
+            targets = _top_candidates(candidates, SECTION6_MAX_CANDIDATES)
+            demoted = roads.filter_candidates_by_class(targets, inferred)
+
+            if demoted:
+                degradations.append(
+                    f"Класс дороги «{inferred.get('class')}» подтверждён "
+                    f"не у всех кандидатов: {demoted} понижен(о)."
+                )
+        except Exception:  # сеть/парсинг — канал молчит
+            pass
+
+    # 6.4 Мост на горизонте: если в кадре виден мост, у кандидата рядом
+    # должен найтись OSM-мост. Отсутствие моста в кадре ничего не значит.
+    if values.get("bridge_visible"):
+        try:
+            from app.services.geoInspectorService import hydro
+
+            for item in _top_candidates(candidates, SECTION6_MAX_CANDIDATES):
+                near = hydro.bridge_near(float(item["lat"]), float(item["lon"]))
+
+                if near:
+                    item["bridge_confirmed"] = True
+                else:
+                    item["confidence"] = round(
+                        float(item.get("confidence") or 0.3) * BRIDGE_MISS_PENALTY, 3
+                    )
+                    item["bridge_miss"] = True
+        except Exception:
+            pass
+
+    # 6.10 Солнечная ориентация: азимут ближайшей дороги согласуется с
+    # азимутом тени из кадра; несовместимый кандидат получает штраф.
+    shadow = values.get("shadow_azimuth_deg")
+
+    if shadow is not None:
+        try:
+            from app.services.geoInspectorService import solar_filter
+
+            targets = _top_candidates(candidates, SECTION6_MAX_CANDIDATES)
+            summary = solar_filter.apply_solar_filter(
+                targets, {"shadow_azimuth_deg": shadow}
+            )
+
+            if summary.get("penalised"):
+                degradations.append(
+                    f"Азимут дороги не совпал с тенью у {summary['penalised']} "
+                    f"кандидатов (допуск {summary.get('tolerance_deg')}°)."
+                )
+        except Exception:
+            pass
+
+
 def _links(coordinates, bbox) -> list[dict]:
     """Внешние ссылки: открыть область в Яндекс, Google и OSM."""
 
@@ -685,6 +923,26 @@ def _area_payload(bbox, area_kind: str, coordinates) -> dict | None:
 # ─────────────────────── GeoJSON-слои ───────────────────────
 
 
+def _hydro_summary(river_layers) -> dict:
+    """Компактная сводка речного канала для результата стадии."""
+
+    if not river_layers:
+        return {"available": False}
+
+    rivers = river_layers.get("rivers") or []
+
+    return {
+        "available": bool(river_layers.get("available")),
+        "target_width_m": river_layers.get("target_width_m"),
+        "river_count": len(rivers),
+        "width_match_count": sum(
+            1 for item in rivers if item.get("match") == "width"
+        ),
+        "parallel_path": bool(river_layers.get("parallel_path")),
+        "rivers": rivers[:6],
+    }
+
+
 def _geojson(
     *,
     frame,
@@ -699,6 +957,7 @@ def _geojson(
     resolution: str,
     zone_geometry=None,
     zone_area=None,
+    river_features=None,
 ) -> dict:
     features: list[dict] = []
 
@@ -806,6 +1065,18 @@ def _geojson(
                 "confidence": coordinates.get("confidence"),
             },
         ))
+
+    # 4.4 Реки и зоны вокруг них: отдельные слои, чтобы карта
+    # показывала русло, буфер поиска и пересечение с зонами.
+    for item in river_features or []:
+        if not isinstance(item, dict) or not item.get("geometry"):
+            continue
+
+        features.append({
+            "type": "Feature",
+            "geometry": item["geometry"],
+            "properties": dict(item.get("properties") or {}),
+        })
 
     return {
         "type": "FeatureCollection",

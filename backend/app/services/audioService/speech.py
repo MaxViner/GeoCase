@@ -27,6 +27,20 @@ from app.utils.packages import package_version
 def speech_model(name: str):
     from faster_whisper import WhisperModel
 
+    from app.utils.device import torch_device
+
+    # ctranslate2 (faster-whisper) понимает только CPU и CUDA; MPS не
+    # поддерживается. Если CUDA-сборка не готова — честный откат на CPU.
+    if torch_device() == "cuda":
+        try:
+            return WhisperModel(
+                name,
+                device="cuda",
+                compute_type="float16",
+            )
+        except Exception:  # noqa: BLE001 - нет CUDA-сборки ctranslate2
+            pass
+
     return WhisperModel(
         name,
         device="cpu",

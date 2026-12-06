@@ -101,6 +101,8 @@ def classify_frame(frame: dict) -> dict:
     smooth_lower = float(metrics.get("smooth_lower") or 0.0)
     edge_density = float(metrics.get("edge_density") or 0.0)
     horizon = float(metrics.get("horizon_ratio") or 0.0)
+    skin = float(metrics.get("skin") or 0.0)
+    metal = float(metrics.get("metal") or 0.0)
 
     reasons: list[str] = []
     kind = "scene"
@@ -132,6 +134,21 @@ def classify_frame(frame: dict) -> dict:
     if edge_density <= 3.0 and scene_area < 2.0:
         kind = "macro"
         reasons.append("почти нет краёв: макро-текстура или сильный расфокус")
+
+    # Макро-оверрайд по коже и металлу (ТЗ 4.mp4, B1). Ладонь, монеты,
+    # металлическая пластина и багажник дают крупные площади кожи и
+    # серого блика, но не являются сценой. Порог намеренно высокий,
+    # чтобы не задеть обычные кадры усадьбы и леса.
+    if scene_area < 45.0 and (
+        (skin >= 12.0 and metal >= 20.0)
+        or metal >= 55.0
+        or skin >= 25.0
+    ):
+        kind = "macro"
+        reasons.append(
+            "макро-план: кожа/металл занимают "
+            f"{skin:.0f}% и {metal:.0f}% кадра"
+        )
 
     score = min(
         1.0,

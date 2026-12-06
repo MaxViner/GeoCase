@@ -14,7 +14,7 @@ import pytest
 from app.core.jobs import stage_enabled
 from app.core.pipeline import STAGES
 from app.models.models import AnalyzeOptions
-from app.parameters import (
+from app.core.parameters import (
     BY_ID,
     BY_STAGE,
     PARAMETERS,

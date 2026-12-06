@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from app.core.zone.resolver import resolve
 from app.core.zone.schema import normalize_zone
-from app.services.weakCluesService.pheno_species import (
+from app.services.visualAnalysisService.weakClues.pheno_species import (
     bloom_hint_from_metrics,
     species_curve_zone,
     species_table,
@@ -139,7 +139,7 @@ def test_bloom_hint_empty_without_mask():
 def test_bloom_clues_build_curve_zones():
     """_bloom_clues собирает улики с details.zone kind=curve."""
 
-    from app.services.weakCluesService.service import _bloom_clues
+    from app.services.visualAnalysisService.weakClues.service import _bloom_clues
 
     clues = _bloom_clues(
         {

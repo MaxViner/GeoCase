@@ -18,7 +18,7 @@ Grounding DINO в slim-образе недоступен, но SegFormer и цв
 
 from __future__ import annotations
 
-from app.services.geoCluesService.summary import frame_summary
+from app.services.geoInspectorService.geoClues.summary import frame_summary
 from app.services.visualAnalysisService.scene import classify_frame
 from app.services.visualAnalysisService.validation import (
     BUILDING_LABELS,
@@ -184,13 +184,14 @@ def _grass_state(metrics: dict) -> tuple[str, str] | None:
 
 
 def _water_width(frame: dict, water_area: float) -> dict:
-    """Класс ширины водоёма без выдуманных метров (ТЗ 4.4).
+    """Класс и осторожный интервал ширины водоёма (ТЗ 4.4, кейс 5).
 
     Точная ширина возможна только при калибровке по масштабному
-    объекту. Пока надёжной калибровки нет, ширина остаётся
-    «не определено», а не числом. Класс сцены (узкая/средняя/
-    широкая) даётся только как подсказка и не превращается в
-    интервал метров.
+    объекту. Пока надёжной калибровки нет, ``estimate_m`` остаётся
+    ``None``, а ``width_class`` — «не определено». Дополнительно
+    даётся ``width_hint_m`` — широкий поисковый интервал по геометрии
+    маски (какую реку вообще искать на карте), а не измеренная
+    ширина. Он явно помечен ``width_source="visual_geometry"``.
     """
 
     objects = [
@@ -217,16 +218,60 @@ def _water_width(frame: dict, water_area: float) -> dict:
     else:
         scene_hint = "узкая"
 
+    water_objects = [
+        item
+        for label in WATER_LABELS
+        for item in by_label.get(label, [])
+    ]
+    water_box = _union_bbox(water_objects)
+    width_hint = None
+    river_like = False
+
+    if water_box:
+        span_x = water_box[2] - water_box[0]
+        span_y = water_box[3] - water_box[1]
+        # Водная полоса почти во всю ширину кадра и заметной высоты:
+        # это скорее река/берег, чем лужа или блик.
+        river_like = span_x >= 0.55 and span_y >= 0.08
+
+        if scene_hint == "широкая" or water_area >= 20.0:
+            width_hint = [40, 120]
+        elif river_like:
+            width_hint = [20, 60]
+        elif scene_hint == "средняя":
+            width_hint = [12, 45]
+        else:
+            width_hint = [4, 20]
+
+    parallel_path = False
+    path_box = _union_bbox([
+        item
+        for label in PATH_OBJECT_LABELS
+        for item in by_label.get(label, [])
+    ])
+
+    if water_box and path_box:
+        # Тропа в том же кадре и рядом с водой (по вертикали или
+        # горизонтали) — кандидат в «параллельную реке» геометрию.
+        gap_x = max(0.0, max(water_box[0], path_box[0]) - min(water_box[2], path_box[2]))
+        gap_y = max(0.0, max(water_box[1], path_box[1]) - min(water_box[3], path_box[3]))
+        parallel_path = gap_x <= 0.25 and gap_y <= 0.25
+
     return {
         "type": "водоём",
         "width_class": "не определено",
         "estimate_m": None,
+        "width_hint_m": width_hint,
+        "width_source": "visual_geometry" if width_hint else None,
+        "river_like": river_like,
+        "parallel_path": parallel_path,
         "scene_hint": scene_hint,
         "scale_reference": references or None,
         "note": (
-            "Для метрической ширины нужен масштабный объект "
-            "(разметка, автомобиль, человек, ствол) и геометрия "
-            "берега; без них ширина не оценивается."
+            "width_hint_m — поисковый интервал по геометрии маски, "
+            "а не измеренная ширина. Для метров нужен масштабный "
+            "объект (разметка, автомобиль, человек, ствол) и "
+            "геометрия берега."
         ),
     }
 

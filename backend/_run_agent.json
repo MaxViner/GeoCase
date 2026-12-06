@@ -1,0 +1,16 @@
+{
+ "id": "a689ac09-9147-4125-9bd9-24374600bfca",
+ "nodeId": "6e6174fa-4e63-42aa-8ab2-e682cd678157",
+ "nodeName": "Агент",
+ "nodeType": "agent",
+ "iteration": "0",
+ "batch": "0",
+ "retry": "0",
+ "status": "error",
+ "startedAt": "1796555608205",
+ "inputCount": "1",
+ "outputCounts": "{}",
+ "log": "[{\"kind\": \"agent\", \"text\": \"Промпт: \\n\\nУлики:\\n\\n\\nКадры (вложения ниже):\\n\", \"at\": 1796555608221}]",
+ "finishedAt": "1796555625163",
+ "error": "Процесс агента завершился во время шага (код 1)."
+}

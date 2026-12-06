@@ -74,6 +74,8 @@ def engine():
         TextRecognizer,
     )
 
+    from app.utils.device import onnx_use_cuda
+
     reader = RapidOCR(use_angle_cls=False)
 
     if OCR_REC_MODEL.is_file() and OCR_REC_DICT.is_file():
@@ -82,7 +84,7 @@ def engine():
         reader.text_recognizer = TextRecognizer({
             "model_path": str(OCR_REC_MODEL),
             "keys_path": str(OCR_REC_DICT),
-            "use_cuda": False,
+            "use_cuda": onnx_use_cuda(),
             "rec_batch_num": 6,
             "rec_img_shape": [3, 48, 320],
         })

@@ -24,7 +24,7 @@ from app.config import (
     KM_POST_MATCH_LIMIT,
     KM_POST_ALONG_TOLERANCE_KM,
 )
-from app.services.geoInspectService.place_validation import (
+from app.services.geoInspectorService.place_validation import (
     NominatimValidator,
 )
 from app.services.mapLocalizationService.geo_utils import (

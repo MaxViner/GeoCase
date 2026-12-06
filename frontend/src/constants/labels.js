@@ -21,6 +21,7 @@ export const STAGE_ORDER = [
     "location_prompt",
     "map_localization",
     "map_area",
+    "geo_match",
 ];
 
 
@@ -40,6 +41,7 @@ export const STAGE_LABELS = {
     location_prompt: "AI-промпт для поиска места",
     map_localization: "Привязка к карте и область поиска",
     map_area: "Итоговая карта области поиска",
+    geo_match: "Сопоставление BEV с OSM",
 };
 
 
@@ -59,6 +61,7 @@ export const STAGE_COUNT_LABELS = {
     video_structure: "Разделов",
     location_prompt: "Поисковых промптов",
     map_localization: "Точек и областей",
+    geo_match: "Кандидатов BEV",
 };
 
 
@@ -103,4 +106,5 @@ export const SOURCE_LABELS = {
     place_profile: "Профиль места",
     location_prompt: "Поисковый промпт",
     map_localization: "Привязка к карте",
+    geo_match: "Сопоставление BEV с OSM",
 };

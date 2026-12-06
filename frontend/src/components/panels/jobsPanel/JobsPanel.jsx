@@ -79,8 +79,18 @@ export default function JobsPanel({
                     return (
                         <article
                             key={item.id}
+                            role="button"
+                            tabIndex={0}
+                            aria-pressed={selected}
+                            aria-label={`Открыть задание ${item.name}`}
                             className={`job-card ${selected ? "is-selected" : ""}`}
                             onClick={() => onSelect(item.id)}
+                            onKeyDown={(event) => {
+                                if (event.key === "Enter" || event.key === " ") {
+                                    event.preventDefault();
+                                    onSelect(item.id);
+                                }
+                            }}
                         >
                             <div className="job-card-main">
                                 <div className="job-card-title">

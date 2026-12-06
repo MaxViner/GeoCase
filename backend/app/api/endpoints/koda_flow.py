@@ -18,11 +18,11 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from app.core.jobs import load_job, mutate_job
-from app.services.kodaFlowService import client as flow_client
-from app.services.kodaFlowService import flowConfig
-from app.services.kodaFlowService.mapper import map_answer
-from app.services.kodaFlowService.prompt import SYSTEM, schema_text
-from app.services.kodaFlowService.service import (
+from app.services.aiService.kodaFlow import client as flow_client
+from app.services.aiService.kodaFlow import flowConfig
+from app.services.aiService.kodaFlow.mapper import map_answer
+from app.services.aiService.kodaFlow.prompt import SYSTEM, schema_text
+from app.services.aiService.kodaFlow.service import (
     FlowUnavailable,
     build_job_payload,
 )
@@ -126,6 +126,17 @@ def flow_ask(
     map_localization и пересчитывает точку/область на карте.
     """
 
+    return run_flow_ask(job_id, payload)
+
+
+def run_flow_ask(job_id: str, payload: FlowAskRequest) -> dict:
+    """Ядро вызова потока: payload → webhook → overrides → пересчёт.
+
+    Вынесено из endpoint, чтобы единый «спросить AI» маршрут
+    (``location_prompt``) использовал тот же код без дублирования.
+    HTTP-коды ошибок те же, что у ``POST /{job_id}/koda-flow``.
+    """
+
     try:
         built = build_job_payload(
             job_id,
@@ -193,6 +204,7 @@ def flow_ask(
         "confidence_note": mapped["confidence_note"],
         "applied": applied,
         "frames_sent": len(built["frames"]),
+        "prompt": built["prompt"],
         "resolution": (result or {}).get("resolution"),
         "candidates": (result or {}).get("candidates") or [],
         "geojson": (result or {}).get("geojson"),

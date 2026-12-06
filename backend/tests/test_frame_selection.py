@@ -9,17 +9,17 @@ import pytest
 
 from app.config import MAX_ANALYSIS_FRAMES, STAGE_WEIGHTS
 from app.core.pipeline import OPTIONAL, REQUIRES, STAGES
-from app.services.frameSelectionService import stage as selection_stage
-from app.services.frameSelectionService.clustering import (
+from app.services.visualAnalysisService.frameSelection import stage as selection_stage
+from app.services.visualAnalysisService.frameSelection.clustering import (
     boundaries,
     cluster_samples,
 )
-from app.services.frameSelectionService.scoring import (
+from app.services.visualAnalysisService.frameSelection.scoring import (
     combine,
     frame_signals,
     score_samples,
 )
-from app.services.frameSelectionService.selector import select_indices
+from app.services.visualAnalysisService.frameSelection.selector import select_indices
 from app.services.mediaService.frames import (
     analysis_frame_count,
     selection_frames,

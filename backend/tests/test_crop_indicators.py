@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from app.core.zone.resolver import build_zones, resolve, zone_ll
 from app.core.zone.schema import zone_from_evidence
-from app.services.weakCluesService.ranges import (
+from app.services.visualAnalysisService.weakClues.ranges import (
     crop_indicator_zone,
     indicator_for_label,
     range_geometry,
@@ -160,7 +160,7 @@ def test_vineyard_intersection_with_north_band_is_empty():
 def test_site_clues_crop_indicator_builds_polygon():
     """Метка детектора 'vineyard rows' → polygon через site_clues."""
 
-    from app.services.weakCluesService.site_clues import clues_from_geo
+    from app.services.visualAnalysisService.weakClues.site_clues import clues_from_geo
 
     clues = clues_from_geo([{
         "label": "vineyard rows",

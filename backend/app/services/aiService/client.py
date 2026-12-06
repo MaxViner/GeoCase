@@ -21,11 +21,61 @@
 import base64
 import json
 import socket
+import threading
 import urllib.error
 import urllib.request
 
 
-from app.services.aiService.aiConfig import get_settings
+from app.services.aiService.aiConfig import (
+    get_provider_settings,
+    get_settings,
+)
+
+
+# Сессионный выбор провайдера: пока он задан, клиент игнорирует
+# значения из .env. Нужен, чтобы переключение модели на фронтенде
+# применялось сразу, без перезапуска сервиса.
+_thread_local = threading.local()
+
+
+
+def _get_active_settings() -> dict:
+    """Сессионные настройки, если заданы, иначе значения из .env."""
+
+
+    settings = getattr(_thread_local, "active_settings", None)
+
+
+    if settings:
+        return settings
+
+
+    return get_settings()
+
+
+
+def set_active_provider(
+    provider: str,
+    model: str | None = None,
+) -> dict:
+    """Выбрать провайдера и модель для текущего процесса."""
+
+
+    _thread_local.active_settings = get_provider_settings(
+        provider,
+        model,
+    )
+
+
+    return _thread_local.active_settings
+
+
+
+def clear_active_settings() -> None:
+    """Вернуться к настройкам из .env."""
+
+
+    _thread_local.active_settings = None
 
 
 
@@ -85,10 +135,22 @@ def not_configured_message() -> str:
 
 
 def is_configured() -> bool:
-    """Проверить, что заданы ключ и хотя бы одна модель."""
+    """Проверить, что заданы ключ и хотя бы одна модель.
+
+    Для ``koda`` (локальный Koda Desktop, Flows β) ключ не нужен:
+    настроенность определяется наличием webhook-адреса.
+    """
 
 
-    settings = get_settings()
+    settings = _get_active_settings()
+
+
+    if str(settings.get("provider") or "").lower() == "koda":
+        from app.services.aiService.kodaFlow.flowConfig import (
+            is_configured as flow_configured,
+        )
+
+        return flow_configured()
 
 
     has_key = bool(
@@ -117,7 +179,7 @@ def public_status() -> dict:
     """Статус AI-сервиса для frontend."""
 
 
-    settings = get_settings()
+    settings = _get_active_settings()
     configured = is_configured()
 
 
@@ -129,6 +191,7 @@ def public_status() -> dict:
         "chat_model": settings.get("chat_model"),
         "vision_model": settings.get("vision_model"),
         "models": settings.get("models") or [],
+        "providers": available_providers(),
         "base_url": settings.get("base_url"),
         "web_search": False,
         "message": (
@@ -137,6 +200,36 @@ def public_status() -> dict:
             else not_configured_message()
         ),
     }
+
+
+
+def available_providers() -> dict:
+    """Провайдеры и модели, для которых в окружении есть ключ."""
+
+    from app.services.aiService.aiConfig import (
+        PROVIDER_MODELS,
+        _provider_key,
+    )
+
+    result = {}
+
+    for provider, models in PROVIDER_MODELS.items():
+        # "koda" всегда доступен — это локальный Koda Desktop,
+        # он не требует API-ключа.
+        if provider == "koda":
+            result[provider] = {
+                "available": True,
+                "models": models,
+            }
+            continue
+
+        key = _provider_key(provider)
+        result[provider] = {
+            "available": bool(key),
+            "models": models,
+        }
+
+    return result
 
 
 
@@ -150,7 +243,7 @@ def describe_image(
     """Отправить изображение и текстовый запрос провайдеру."""
 
 
-    settings = get_settings()
+    settings = _get_active_settings()
 
 
     if not is_configured():
@@ -228,11 +321,12 @@ def generate_text(
     system: str | None = None,
     json_mode: bool = False,
     web_search: bool = False,
+    max_tokens: int = 4096,
 ) -> dict:
     """Текстовый запрос провайдеру."""
 
 
-    settings = get_settings()
+    settings = _get_active_settings()
 
 
     if not is_configured():
@@ -253,6 +347,82 @@ def generate_text(
         settings=chat_settings,
         system=system,
         json_mode=json_mode,
+        max_tokens=max_tokens,
+    )
+
+
+
+def generate_with_images(
+    prompt: str,
+    images: list[tuple[bytes, str]],
+    *,
+    system: str | None = None,
+    json_mode: bool = True,
+    max_tokens: int = 4096,
+) -> dict:
+    """Запрос с несколькими изображениями и текстом.
+
+    images — список пар (байты, mime_type). Если ни одно изображение
+    не передано, запрос уходит как обычный текстовый. Возвращает тот
+    же словарь, что и generate_text.
+    """
+
+
+    settings = _get_active_settings()
+
+
+    if not is_configured():
+        raise AiNotConfigured(
+            not_configured_message()
+        )
+
+
+    if not images:
+        return generate_text(
+            prompt,
+            system=system,
+            json_mode=json_mode,
+            max_tokens=max_tokens,
+        )
+
+
+    content: list[dict] = [
+        {
+            "type": "text",
+            "text": prompt,
+        }
+    ]
+
+
+    for image_bytes, mime_type in images:
+        encoded = base64.b64encode(
+            image_bytes,
+        ).decode("ascii")
+
+
+        content.append({
+            "type": "image_url",
+            "image_url": {
+                "url": (
+                    f"data:{mime_type};base64,{encoded}"
+                )
+            },
+        })
+
+
+    vision_settings = dict(settings)
+    vision_settings["model"] = (
+        settings.get("vision_model")
+        or settings.get("model")
+    )
+
+
+    return _chat_completion(
+        content=content,
+        settings=vision_settings,
+        system=system,
+        json_mode=json_mode,
+        max_tokens=max_tokens,
     )
 
 
@@ -263,6 +433,7 @@ def _chat_completion(
     *,
     system: str | None = None,
     json_mode: bool = False,
+    max_tokens: int = 4096,
 ) -> dict:
     """Выбрать протокол и выполнить запрос."""
 
@@ -278,6 +449,7 @@ def _chat_completion(
             content=content,
             settings=settings,
             system=system,
+            max_tokens=max_tokens,
         )
 
 
@@ -286,6 +458,7 @@ def _chat_completion(
         settings=settings,
         system=system,
         json_mode=json_mode,
+        max_tokens=max_tokens,
     )
 
 
@@ -296,6 +469,7 @@ def _openai_chat_completions(
     *,
     system: str | None = None,
     json_mode: bool = False,
+    max_tokens: int = 4096,
 ) -> dict:
     """OpenAI-compatible Chat Completions."""
 
@@ -320,7 +494,7 @@ def _openai_chat_completions(
         "model": settings["model"],
         "messages": messages,
         "temperature": 0.2,
-        "max_tokens": 2048,
+        "max_tokens": max_tokens,
     }
 
 
@@ -359,6 +533,24 @@ def _openai_chat_completions(
 
 
     if not text:
+        reasoning = str(
+            message.get("reasoning")
+            or message.get("reasoning_content")
+            or ""
+        ).strip()
+        finish = str(
+            choices[0].get("finish_reason") or ""
+        )
+
+        if reasoning or finish == "length":
+            raise AiServiceError(
+                "AI-провайдер израсходовал лимит токенов на "
+                "размышления и не вернул ответ "
+                f"(finish_reason: {finish or 'unknown'}). "
+                "Увеличьте max_tokens или выберите модель "
+                "без reasoning."
+            )
+
         raise AiServiceError(
             "AI-провайдер вернул пустой ответ."
         )
@@ -379,6 +571,7 @@ def _anthropic_messages(
     settings: dict,
     *,
     system: str | None = None,
+    max_tokens: int = 4096,
 ) -> dict:
     """Anthropic Messages API, например ZvenoAI."""
 
@@ -399,7 +592,7 @@ def _anthropic_messages(
     body = {
         "model": settings["model"],
         "messages": messages,
-        "max_tokens": 2048,
+        "max_tokens": max_tokens,
         "temperature": 0.2,
     }
 

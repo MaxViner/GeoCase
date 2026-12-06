@@ -25,7 +25,9 @@ def test_dependency_map_covers_every_stage():
     # Автоотбор кадров — подэтап visual_analysis, а не отдельная стадия.
     assert "frame_selection" not in STAGES
     assert "map_area" in STAGES
-    assert STAGES[-1] == "map_area"
+    # Геометрический канал замыкает цепочку: ему нужна готовая карта.
+    assert STAGES[-1] == "geo_match"
+    assert STAGES[-2] == "map_area"
 
     for stage in REQUIRES:
         assert not set(REQUIRES[stage]) & set(OPTIONAL[stage]), stage

@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from typing import Callable
 
-from app.services.geoCluesService import (
+from app.services.geoInspectorService.geoClues import (
     analyze_frames as _analyze_frames,
     detector_available as _detector_available,
     detector_error as _detector_error,

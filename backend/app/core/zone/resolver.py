@@ -67,7 +67,9 @@ def _rejection(
     }
 
 
-def _prior_area(context: dict | None) -> float | None:
+def _prior_shape(context: dict | None):
+    """Априорная область поиска как shapely-геометрия."""
+
     if not isinstance(context, dict):
         return None
 
@@ -76,7 +78,11 @@ def _prior_area(context: dict | None) -> float | None:
     if not region:
         return None
 
-    shape = zg.band_shape(region, context)
+    return zg.band_shape(region, context)
+
+
+def _prior_area(context: dict | None) -> float | None:
+    shape = _prior_shape(context)
 
     return zg.area_km2(shape) if shape is not None else None
 
@@ -89,10 +95,16 @@ def _state(
     narrowed: bool,
     prior_area: float | None,
     time_window=None,
+    display_shape=None,
 ) -> dict:
+    # ``_shape`` — геометрия для скоринга (не обрезана априором);
+    # ``display_shape`` — то, что показываем в воронке/на карте
+    # (пересечение внутри априора, если оно есть).
+    shown = display_shape if display_shape is not None else shape
+
     return {
         "_shape": shape,
-        "geometry": zg.geojson(shape) if shape is not None else None,
+        "geometry": zg.geojson(shown) if shown is not None else None,
         "area_km2": round(area, 1) if area is not None else None,
         "prior_area_km2": (
             round(prior_area, 1) if prior_area is not None else None
@@ -101,7 +113,7 @@ def _state(
         "rejected": rejected,
         "narrowed": bool(narrowed),
         "time_window": time_window,
-        "bbox": zg.bbox_of(shape) if shape is not None else None,
+        "bbox": zg.bbox_of(shown) if shown is not None else None,
         "conflict": any(
             item.get("kind") == "zone_conflict" for item in rejected
         ),
@@ -243,7 +255,31 @@ def resolve(zones, context: dict | None = None) -> dict:
             False, _prior_area(context),
         )
 
-    area = zg.area_km2(intersection) if intersection is not None else None
+    # Площадь и «сужение» считаем только внутри априора: полоса
+    # леса/покрова шире региона иначе даёт площадь больше априорной.
+    # Саму геометрию для zone_ll не режем: зона вне априора должна
+    # штрафовать неверные гипотезы, а не исчезать.
+    prior_shape = _prior_shape(context)
+    prior_area = _prior_area(context)
+    display_shape = intersection
+    inside_prior = False
+
+    if (
+        intersection is not None
+        and prior_shape is not None
+        and not prior_shape.is_empty
+    ):
+        clipped = intersection.intersection(prior_shape)
+
+        if not clipped.is_empty:
+            display_shape = clipped
+            inside_prior = True
+
+    area = (
+        zg.area_km2(display_shape)
+        if display_shape is not None
+        else None
+    )
 
     if area is not None and area <= ZONE_MIN_AREA_KM2:
         rejected.append(_rejection(
@@ -252,14 +288,16 @@ def resolve(zones, context: dict | None = None) -> dict:
             kind="zone_rejected",
         ))
 
-    prior_area = _prior_area(context)
     time_window = _collect_time_window(temporal_active)
-    narrowed = bool(temporal_active) and (
-        (area is not None and prior_area is not None
-         and area < prior_area - 1e-9)
-        or (area is not None and prior_area is None)
-        or bool(time_window)
-    )
+    # Честность сужения: если площадь внутри априора не меньше самого
+    # априора, зоны ничего не сузили. Зона вне априора сужением не
+    # считается. Временное окно само по себе не делает область уже.
+    if area is not None and prior_area is not None:
+        narrowed = inside_prior and area < prior_area - 1e-9
+    elif area is not None:
+        narrowed = True
+    else:
+        narrowed = bool(temporal_active) and bool(time_window)
 
     return _state(
         intersection,
@@ -269,6 +307,7 @@ def resolve(zones, context: dict | None = None) -> dict:
         narrowed,
         prior_area,
         time_window,
+        display_shape=display_shape,
     )
 
 

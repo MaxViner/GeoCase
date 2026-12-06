@@ -3,15 +3,10 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from app.services.weakCluesService import (
-    aggregation,
-    birdnet,
-    infrastructure,
-    phenology,
-    service,
-    stacking,
+from app.services.visualAnalysisService.weakClues import (
     visual,
 )
+from app.services.visualAnalysisService.weakClues import aggregation, birdnet, infrastructure, phenology, service, stacking
 
 
 def test_phenology_window_for_latitude_band():

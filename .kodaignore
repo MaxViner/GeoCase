@@ -1,0 +1,29 @@
+# Тяжёлые артефакты видеосервиса.
+#
+# Агентный блок потока Koda Desktop запускается в корне этого проекта
+# и собирает контекст репозитория. Без этого файла он грузит ~1 ГБ
+# медиа, .venv и node_modules — процесс умирал с «JavaScript heap out
+# of memory», поток показывал «Процесс агента завершился (код 1)».
+#
+# Кадры (jpg/png) намеренно НЕ исключены: поток передаёт их блоку
+# «Агент» как вложения по относительным путям.
+
+# Зависимости и артефакты сборки
+backend/.venv/
+frontend/node_modules/
+frontend/dist/
+.pytest_cache/
+**/__pycache__/
+
+# Медиа и промежуточные файлы заданий (кроме кадров)
+backend/data/**/*.bin
+backend/data/**/*.mp4
+backend/data/**/*.avi
+backend/data/**/*.mov
+backend/data/**/*.mkv
+backend/data/**/*.json
+backend/data/_frames4/
+
+# Разовые диагностические дампы в корне backend/
+backend/_*.txt
+backend/_*.json

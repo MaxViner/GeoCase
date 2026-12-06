@@ -49,6 +49,8 @@ METRIC_KEYS = (
     "flower_yellow",
     "flower_pink",
     "ice",
+    "skin",
+    "metal",
 )
 
 
@@ -238,6 +240,27 @@ def analyze_frame(path: Path) -> dict:
         & (value > 140)
     ) & middle
 
+    # Кожа и металл (ТЗ 4.mp4, B1): макро-кадры с ладонью, монетами и
+    # металлической пластиной не должны попадать в сцену. Это не
+    # детектор человека, а грубая цветовая маска: тёплые малонасыщенные
+    # тона кожи и серый бликующий металл.
+    skin = (
+        ((hue <= 30) | (hue >= 225))
+        & (saturation >= 35)
+        & (saturation <= 200)
+        & (value >= 40)
+        & (rgb[:, :, 0] >= rgb[:, :, 1])
+        & (rgb[:, :, 1] >= rgb[:, :, 2] - 5)
+    )
+
+    metal = (
+        (saturation < 48)
+        & (value >= 30)
+        & (value <= 210)
+        & (gray >= 45)
+        & (gray <= 210)
+    )
+
     colorfulness = float(
         (
             np.abs(rgb[:, :, 0] - rgb[:, :, 1])
@@ -282,6 +305,8 @@ def analyze_frame(path: Path) -> dict:
         "flower_white": round(float(flower_white.mean() * 100), 1),
         "flower_yellow": round(float(flower_yellow.mean() * 100), 1),
         "flower_pink": round(float(flower_pink.mean() * 100), 1),
+        "skin": round(float(skin.mean() * 100), 1),
+        "metal": round(float(metal.mean() * 100), 1),
     }
 
     metrics["palette"] = _palette(

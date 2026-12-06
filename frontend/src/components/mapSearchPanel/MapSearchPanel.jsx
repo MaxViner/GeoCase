@@ -9,7 +9,6 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 
 import Button from "../ui/Button.jsx";
-import KodaFlowPanel from "../kodaFlowPanel/KodaFlowPanel.jsx";
 import {
     clearMapSearchOverrides,
     fetchMapSearch,
@@ -27,10 +26,16 @@ const LAYER_ORDER = [
     "region",
     "band",
     "zone_intersection",
+    "river_zone",
+    "river",
+    "river_path",
+    "river_intersection",
     "excluded",
     "candidate_area",
     "area",
     "candidate",
+    "ai_area",
+    "ai_candidate",
     "target",
 ];
 
@@ -39,11 +44,17 @@ const LAYER_META = {
     area: { label: "Область поиска", color: "#2f9e44" },
     candidate: { label: "Точки-кандидаты", color: "#1c7ed6" },
     candidate_area: { label: "Радиусы кандидатов", color: "#1c7ed6" },
+    ai_area: { label: "Суженная зона AI", color: "#f76707" },
+    ai_candidate: { label: "Кандидаты AI", color: "#ae3ec9" },
     band: { label: "Полосы широт", color: "#f08c00" },
     region: { label: "Регион", color: "#7048e8" },
     frame: { label: "Начальная рамка", color: "#868e96" },
     excluded: { label: "Исключённые области", color: "#e03131" },
     zone_intersection: { label: "Пересечение зон", color: "#0ca678" },
+    river: { label: "Реки", color: "#1971c2" },
+    river_zone: { label: "Зоны вокруг рек", color: "#4dabf7" },
+    river_path: { label: "Тропинки у рек", color: "#a0522d" },
+    river_intersection: { label: "Река ∩ зоны", color: "#12b886" },
 };
 
 const RESOLUTION_TITLES = {
@@ -291,8 +302,117 @@ function confidenceColor(confidence) {
 }
 
 
-function polygonStyle(layer) {
-    switch (layer) {
+const CONFIDENCE_LABELS = {
+    high: "высокая",
+    medium: "средняя",
+    low: "низкая",
+};
+
+const COORDS_CONFIDENCE_LABELS = {
+    exact: "координаты точные",
+    approx: "координаты приблизительные",
+    none: "координат нет",
+};
+
+
+function aiConfidenceScore(confidence) {
+    const value = String(confidence || "").toLowerCase();
+
+    if (value === "high") {
+        return 0.8;
+    }
+
+    if (value === "medium") {
+        return 0.55;
+    }
+
+    return 0.3;
+}
+
+
+function aiAreaPopup(area) {
+    const node = document.createElement("div");
+    const title = document.createElement("strong");
+
+    title.textContent = "Суженная зона поиска AI";
+    node.append(title);
+
+    const rows = [];
+
+    if (area.radiusKm) {
+        rows.push(
+            `${Number(area.lat).toFixed(5)}, ${Number(area.lon).toFixed(5)}`
+            + ` · радиус ${area.radiusKm} км`,
+        );
+    } else if (area.bbox) {
+        rows.push(
+            `bbox: ${area.bbox.map((value) => Number(value).toFixed(3)).join(", ")}`,
+        );
+    }
+
+    if (area.basis) {
+        rows.push(`основание: ${area.basis}`);
+    }
+
+    for (const row of rows) {
+        const line = document.createElement("div");
+
+        line.className = "map-search__popup-row";
+        line.textContent = row;
+        node.append(line);
+    }
+
+    return node;
+}
+
+
+function aiCandidatePopup(candidate) {
+    const node = document.createElement("div");
+    const title = document.createElement("strong");
+
+    title.textContent = candidate.name;
+    node.append(title);
+
+    const rows = [
+        [candidate.kind, candidate.region].filter(Boolean).join(" · "),
+        candidate.lat !== null && candidate.lon !== null
+            ? `${Number(candidate.lat).toFixed(5)}, ${Number(candidate.lon).toFixed(5)}`
+            : "",
+        `уверенность: ${CONFIDENCE_LABELS[candidate.confidence] || candidate.confidence}`,
+        COORDS_CONFIDENCE_LABELS[candidate.coordsConfidence] || "",
+        candidate.reason ? `почему: ${candidate.reason}` : "",
+        candidate.nextCheck ? `проверить: ${candidate.nextCheck}` : "",
+    ].filter(Boolean);
+
+    for (const row of rows) {
+        const line = document.createElement("div");
+
+        line.className = "map-search__popup-row";
+        line.textContent = row;
+        node.append(line);
+    }
+
+    return node;
+}
+
+
+function layerLabel(layer) {
+    const meta = LAYER_META[layer];
+    const node = document.createElement("span");
+
+    node.className = "map-search-panel__layer-option";
+
+    const dot = document.createElement("i");
+
+    dot.style.background = meta.color;
+
+    node.append(dot, document.createTextNode(meta.label));
+
+    return node;
+}
+
+
+function polygonStyle(layer) {    switch (layer) {
         case "frame":
             return {
                 color: LAYER_META.frame.color,
@@ -319,6 +439,33 @@ function polygonStyle(layer) {
                 weight: 2,
                 dashArray: "2 4",
                 fillOpacity: 0.16,
+            };
+        case "river":
+            return {
+                color: LAYER_META.river.color,
+                weight: 3,
+                fill: false,
+            };
+        case "river_zone":
+            return {
+                color: LAYER_META.river_zone.color,
+                weight: 1.5,
+                dashArray: "5 4",
+                fillOpacity: 0.12,
+            };
+        case "river_path":
+            return {
+                color: LAYER_META.river_path.color,
+                weight: 2,
+                dashArray: "4 3",
+                fill: false,
+            };
+        case "river_intersection":
+            return {
+                color: LAYER_META.river_intersection.color,
+                weight: 2,
+                dashArray: "2 3",
+                fillOpacity: 0.22,
             };
         case "excluded":
             return {
@@ -382,6 +529,27 @@ function popupContent(properties) {
         rows.push(`проверить: ${properties.next_check}`);
     }
 
+    if (Array.isArray(properties.width_m) && properties.width_m.length >= 2) {
+        rows.push(
+            `ширина: ${properties.width_m[0]}–${properties.width_m[1]} м`
+            + (properties.width_source === "osm_tag" ? " (OSM)" : " (оценка)"),
+        );
+    }
+
+    if (properties.target_width_m?.length >= 2) {
+        rows.push(
+            `целевой класс: ${properties.target_width_m[0]}–${properties.target_width_m[1]} м`,
+        );
+    }
+
+    if (properties.parallel_path) {
+        rows.push("параллельная тропинка подтверждена");
+    }
+
+    if (properties.match === "class") {
+        rows.push("ширина не указана: река по классу OSM");
+    }
+
     for (const row of rows) {
         const line = document.createElement("div");
 
@@ -403,6 +571,77 @@ export default function MapSearchPanel({ job }) {
         stage?.result_run_id || "",
         stage?.run_id || "",
     ].join(":");
+
+    // Кандидаты и суженная зона из AI-промпта (этап location_prompt).
+    // job пересобирается при каждом опросе, поэтому наружу отдаём
+    // стабильную подпись — по ней карта перерисовывается только при
+    // реальном изменении данных.
+    const aiData = useMemo(() => {
+        const result = job?.stages?.location_prompt?.result || {};
+        const candidates = asList(result.candidates)
+            .map((item) => ({
+                name: String(item?.name || ""),
+                kind: String(item?.kind || ""),
+                region: String(item?.region || ""),
+                lat: Number(item?.lat),
+                lon: Number(item?.lon),
+                coordsConfidence: String(item?.coords_confidence || "none"),
+                confidence: String(item?.confidence || "low").toLowerCase(),
+                reason: String(item?.reason || ""),
+                nextCheck: String(item?.next_check || ""),
+            }))
+            .filter(
+                (item) => item.name
+                    && Number.isFinite(item.lat)
+                    && Number.isFinite(item.lon),
+            );
+
+        const raw = result.narrowed_area || null;
+        const lat = Number(raw?.lat);
+        const lon = Number(raw?.lon);
+        const bbox = asList(raw?.bbox).map(Number);
+
+        let area = null;
+
+        if (raw && Number.isFinite(lat) && Number.isFinite(lon)) {
+            area = {
+                lat,
+                lon,
+                radiusKm: Number(raw.radius_km) || 60,
+                bbox: null,
+                basis: String(raw.basis || ""),
+            };
+        } else if (
+            bbox.length === 4
+            && bbox.every((value) => Number.isFinite(value))
+        ) {
+            area = {
+                lat: null,
+                lon: null,
+                radiusKm: null,
+                bbox,
+                basis: String(raw?.basis || ""),
+            };
+        }
+
+        return {
+            candidates,
+            area,
+            status: job?.stages?.location_prompt?.status || "",
+            signature: JSON.stringify([
+                area,
+                candidates.map((item) => [
+                    item.name,
+                    item.lat,
+                    item.lon,
+                ]),
+            ]),
+        };
+    }, [job?.stages?.location_prompt]);
+
+    const aiDataRef = useRef(aiData);
+
+    aiDataRef.current = aiData;
 
     const mapNodeRef = useRef(null);
     const mapRef = useRef(null);
@@ -467,6 +706,18 @@ export default function MapSearchPanel({ job }) {
         setDraft((current) => ({ ...current, [id]: value }));
         setDirty((current) => new Set(current).add(id));
         setNotice("");
+    }, []);
+
+
+    // Клик по кандидату AI в списке: показываем его на карте.
+    const focusPoint = useCallback((lat, lon) => {
+        const map = mapRef.current;
+
+        if (!map || !Number.isFinite(lat) || !Number.isFinite(lon)) {
+            return;
+        }
+
+        map.setView([lat, lon], Math.max(map.getZoom(), 11));
     }, []);
 
 
@@ -562,7 +813,7 @@ export default function MapSearchPanel({ job }) {
             null,
             Object.fromEntries(
                 LAYER_ORDER.map((layer) => [
-                    LAYER_META[layer].label,
+                    layerLabel(layer),
                     groups[layer],
                 ]),
             ),
@@ -656,17 +907,69 @@ export default function MapSearchPanel({ job }) {
             }
         }
 
+        const ai = aiDataRef.current;
+
+        if (ai.area && groups.ai_area) {
+            const style = {
+                color: LAYER_META.ai_area.color,
+                weight: 2,
+                dashArray: "8 5",
+                fillColor: LAYER_META.ai_area.color,
+                fillOpacity: 0.07,
+            };
+            const zone = ai.area.radiusKm
+                ? L.circle([ai.area.lat, ai.area.lon], {
+                    ...style,
+                    radius: ai.area.radiusKm * 1000,
+                })
+                : L.rectangle(
+                    [
+                        [ai.area.bbox[1], ai.area.bbox[0]],
+                        [ai.area.bbox[3], ai.area.bbox[2]],
+                    ],
+                    style,
+                );
+
+            zone.bindPopup(aiAreaPopup(ai.area));
+            zone.addTo(groups.ai_area);
+
+            try {
+                bounds.extend(zone.getBounds());
+            } catch {
+                // Зона вне валидных координат — рамку не расширяем.
+            }
+        }
+
+        for (const candidate of ai.candidates) {
+            const color = confidenceColor(
+                aiConfidenceScore(candidate.confidence),
+            );
+            const marker = L.circleMarker([candidate.lat, candidate.lon], {
+                radius: 8,
+                color,
+                weight: 2,
+                fillColor: LAYER_META.ai_candidate.color,
+                fillOpacity: 0.45,
+            });
+
+            marker.bindPopup(aiCandidatePopup(candidate));
+            marker.bindTooltip(candidate.name, { direction: "top" });
+            marker.addTo(groups.ai_candidate);
+            bounds.extend([candidate.lat, candidate.lon]);
+        }
+
         const fitKey = [
             payload?.result?.resolution,
             payload?.result?.area?.bbox?.join(","),
             payload?.result?.frame?.bbox?.join(","),
+            ai.signature,
         ].join("|");
 
         if (bounds.isValid() && fitKey !== fitKeyRef.current) {
             fitKeyRef.current = fitKey;
             map.fitBounds(bounds, { padding: [24, 24], maxZoom: 13 });
         }
-    }, [payload]);
+    }, [payload, aiData.signature]);
 
 
     // ── рендер ───────────────────────────────────────────
@@ -732,6 +1035,42 @@ export default function MapSearchPanel({ job }) {
                 <p className="map-search-panel__summary">{result.summary}</p>
             )}
 
+            {result.hydro?.available && (
+                <div className="map-search-panel__block">
+                    <h3>Реки и геометрия места</h3>
+                    <p className="muted">
+                        {Array.isArray(result.hydro.target_width_m)
+                            ? `Целевой класс ширины: ${result.hydro.target_width_m[0]}–${result.hydro.target_width_m[1]} м`
+                            : "Целевой класс ширины не задан"}
+                        {" · "}
+                        найдено рек: {result.hydro.river_count ?? 0}
+                        {result.hydro.parallel_path
+                            ? " · параллельная тропинка подтверждена"
+                            : ""}
+                    </p>
+
+                    {asList(result.hydro.rivers).length > 0 && (
+                        <ul>
+                            {asList(result.hydro.rivers).map((river, index) => (
+                                <li key={`${river.osm_id ?? "river"}-${index}`}>
+                                    {river.name || "река"}
+                                    {Array.isArray(river.width_m)
+                                        && river.width_m.length >= 2
+                                        ? ` — ${river.width_m[0]}–${river.width_m[1]} м`
+                                        : " — ширина не указана"}
+                                    {river.width_source
+                                        ? ` (${river.width_source})`
+                                        : ""}
+                                    {river.parallel_path
+                                        ? " · параллельная тропинка"
+                                        : ""}
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </div>
+            )}
+
             <div className="map-search-panel__result">
                 <div>
                     <span className="map-search-panel__result-label">
@@ -789,6 +1128,54 @@ export default function MapSearchPanel({ job }) {
                 </div>
             </div>
 
+            {(aiData.area || aiData.candidates.length > 0) && (
+                <div className="map-search-panel__block">
+                    <h3>Кандидаты AI и суженная зона</h3>
+
+                    {aiData.area && (
+                        <p className="muted">
+                            {aiData.area.radiusKm
+                                ? `${Number(aiData.area.lat).toFixed(5)}, ${Number(aiData.area.lon).toFixed(5)} · радиус ${aiData.area.radiusKm} км`
+                                : `bbox: ${aiData.area.bbox.map((value) => Number(value).toFixed(3)).join(", ")}`}
+                            {aiData.area.basis ? ` · ${aiData.area.basis}` : ""}
+                        </p>
+                    )}
+
+                    {aiData.candidates.length > 0 && (
+                        <ul className="map-search-panel__ai-list">
+                            {aiData.candidates.map((candidate, index) => (
+                                <li key={`${candidate.name}-${index}`}>
+                                    <button
+                                        type="button"
+                                        className="map-search-panel__ai-point"
+                                        onClick={() => focusPoint(candidate.lat, candidate.lon)}
+                                    >
+                                        {candidate.name}
+                                    </button>
+                                    <small>
+                                        {[
+                                            candidate.kind,
+                                            candidate.region,
+                                        ].filter(Boolean).join(" · ")}
+                                    </small>
+                                    <small>
+                                        {Number(candidate.lat).toFixed(5)}, {Number(candidate.lon).toFixed(5)}
+                                        {" · "}
+                                        {CONFIDENCE_LABELS[candidate.confidence] || candidate.confidence}
+                                        {candidate.coordsConfidence === "approx"
+                                            ? " · координаты приблизительные"
+                                            : ""}
+                                    </small>
+                                    {candidate.reason && (
+                                        <small className="muted">{candidate.reason}</small>
+                                    )}
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </div>
+            )}
+
             {links.length > 0 && (
                 <div className="map-search-panel__links">
                     {links.map((link) => (
@@ -804,7 +1191,15 @@ export default function MapSearchPanel({ job }) {
                 </div>
             )}
 
-            <div className="map-search-panel__map" ref={mapNodeRef} />
+            <div className="map-search-panel__map-wrap">
+                <div className="map-search-panel__map" ref={mapNodeRef} />
+
+                {/* Закрывает плашку атрибуции и флаг OSM в правом нижнем
+                    углу карты. Атрибуция сохранена здесь же, в теме. */}
+                <div className="map-search-panel__map-shield">
+                    © OpenStreetMap
+                </div>
+            </div>
 
             <div className="map-search-panel__legend">
                 {LAYER_ORDER.map((layer) => (
@@ -814,8 +1209,6 @@ export default function MapSearchPanel({ job }) {
                     </span>
                 ))}
             </div>
-
-            <KodaFlowPanel jobId={jobId} onApplied={applyPayload} />
 
             <form className="map-search-panel__form" onSubmit={submit}>
                 <div className="section-row">

@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 import time
 
-from app.core.evidence.contract import build_context
+from app.core.engine.conclusions.evidence.contract import build_context
 from app.services.mapLocalizationService.engine import localize
 from app.services.mapLocalizationService.geocode import geocode
 from app.services.mapLocalizationService.inputs import (
@@ -23,7 +23,7 @@ from app.services.mapLocalizationService.inputs import (
 )
 from app.services.mapLocalizationService.manual import manual_evidence
 from app.services.mapLocalizationService.priors import build_priors
-from app.services.reportingService.conclusions.conclusions import render
+from app.core.engine.conclusions.conclusions import render
 from app.core.engine.engine import run as run_engine
 from app.storage import StorageService
 from app.utils.observations import observation
@@ -113,6 +113,7 @@ def extract_map_localization(
         "narrowing": result["narrowing"],
         "external_links": result["external_links"],
         "geojson": result["geojson"],
+        "hydro": result.get("hydro"),
         "inputs": _inputs_echo(payload),
         "engine": engine,
         "manual_evidence": (engine or {}).get("manual_evidence") or [],
@@ -280,6 +281,8 @@ def _inputs_echo(payload: dict) -> dict:
             "center": values.get("center"),
             "max_radius_km": values.get("max_radius_km"),
             "use_network": bool(values.get("use_network")),
+            "river_width_m": values.get("river_width_m"),
+            "river_parallel_path": bool(values.get("river_parallel_path")),
         },
     }
 

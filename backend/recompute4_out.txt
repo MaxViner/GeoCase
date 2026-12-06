@@ -1,0 +1,400 @@
+Задание: 7f32c8426951421a8a23ae7fa65b3036
+Стадии: visual_analysis, location_evidence, summary, map_localization
+[visual_analysis] старт (run_id=recompute_visual_analysis_1796464544)
+  visual_analysis: 0% Скрининг видео: низкий FPS и уменьшенное разрешение
+  visual_analysis: 2% Скрининг: просмотрено 507 кадров
+  visual_analysis: 2% Извлекаю отобранные кадры: 1 из 83
+  visual_analysis: 2% Извлекаю отобранные кадры: 2 из 83
+  visual_analysis: 2% Извлекаю отобранные кадры: 3 из 83
+  visual_analysis: 2% Извлекаю отобранные кадры: 4 из 83
+  visual_analysis: 2% Извлекаю отобранные кадры: 5 из 83
+  visual_analysis: 2% Извлекаю отобранные кадры: 6 из 83
+  visual_analysis: 2% Извлекаю отобранные кадры: 7 из 83
+  visual_analysis: 2% Извлекаю отобранные кадры: 8 из 83
+  visual_analysis: 2% Извлекаю отобранные кадры: 9 из 83
+  visual_analysis: 2% Извлекаю отобранные кадры: 10 из 83
+  visual_analysis: 2% Извлекаю отобранные кадры: 11 из 83
+  visual_analysis: 2% Извлекаю отобранные кадры: 12 из 83
+  visual_analysis: 2% Извлекаю отобранные кадры: 13 из 83
+  visual_analysis: 2% Извлекаю отобранные кадры: 14 из 83
+  visual_analysis: 2% Извлекаю отобранные кадры: 15 из 83
+  visual_analysis: 2% Извлекаю отобранные кадры: 16 из 83
+  visual_analysis: 3% Извлекаю отобранные кадры: 17 из 83
+  visual_analysis: 3% Извлекаю отобранные кадры: 18 из 83
+  visual_analysis: 3% Извлекаю отобранные кадры: 19 из 83
+  visual_analysis: 3% Извлекаю отобранные кадры: 20 из 83
+  visual_analysis: 3% Извлекаю отобранные кадры: 21 из 83
+  visual_analysis: 3% Извлекаю отобранные кадры: 22 из 83
+  visual_analysis: 3% Извлекаю отобранные кадры: 23 из 83
+  visual_analysis: 3% Извлекаю отобранные кадры: 24 из 83
+  visual_analysis: 3% Извлекаю отобранные кадры: 25 из 83
+  visual_analysis: 3% Извлекаю отобранные кадры: 26 из 83
+  visual_analysis: 3% Извлекаю отобранные кадры: 27 из 83
+  visual_analysis: 3% Извлекаю отобранные кадры: 28 из 83
+  visual_analysis: 3% Извлекаю отобранные кадры: 29 из 83
+  visual_analysis: 3% Извлекаю отобранные кадры: 30 из 83
+  visual_analysis: 3% Извлекаю отобранные кадры: 31 из 83
+  visual_analysis: 3% Извлекаю отобранные кадры: 32 из 83
+  visual_analysis: 3% Извлекаю отобранные кадры: 33 из 83
+  visual_analysis: 3% Извлекаю отобранные кадры: 34 из 83
+  visual_analysis: 3% Извлекаю отобранные кадры: 35 из 83
+  visual_analysis: 3% Извлекаю отобранные кадры: 36 из 83
+  visual_analysis: 3% Извлекаю отобранные кадры: 37 из 83
+  visual_analysis: 3% Извлекаю отобранные кадры: 38 из 83
+  visual_analysis: 3% Извлекаю отобранные кадры: 39 из 83
+  visual_analysis: 3% Извлекаю отобранные кадры: 40 из 83
+  visual_analysis: 3% Извлекаю отобранные кадры: 41 из 83
+  visual_analysis: 3% Извлекаю отобранные кадры: 42 из 83
+  visual_analysis: 3% Извлекаю отобранные кадры: 43 из 83
+  visual_analysis: 3% Извлекаю отобранные кадры: 44 из 83
+  visual_analysis: 3% Извлекаю отобранные кадры: 45 из 83
+  visual_analysis: 3% Извлекаю отобранные кадры: 46 из 83
+  visual_analysis: 4% Извлекаю отобранные кадры: 47 из 83
+  visual_analysis: 4% Извлекаю отобранные кадры: 48 из 83
+  visual_analysis: 4% Извлекаю отобранные кадры: 49 из 83
+  visual_analysis: 4% Извлекаю отобранные кадры: 50 из 83
+  visual_analysis: 4% Извлекаю отобранные кадры: 51 из 83
+  visual_analysis: 4% Извлекаю отобранные кадры: 52 из 83
+  visual_analysis: 4% Извлекаю отобранные кадры: 53 из 83
+  visual_analysis: 4% Извлекаю отобранные кадры: 54 из 83
+  visual_analysis: 4% Извлекаю отобранные кадры: 55 из 83
+  visual_analysis: 4% Извлекаю отобранные кадры: 56 из 83
+  visual_analysis: 4% Извлекаю отобранные кадры: 57 из 83
+  visual_analysis: 4% Извлекаю отобранные кадры: 58 из 83
+  visual_analysis: 4% Извлекаю отобранные кадры: 59 из 83
+  visual_analysis: 4% Извлекаю отобранные кадры: 60 из 83
+  visual_analysis: 4% Извлекаю отобранные кадры: 61 из 83
+  visual_analysis: 4% Извлекаю отобранные кадры: 62 из 83
+  visual_analysis: 4% Извлекаю отобранные кадры: 63 из 83
+  visual_analysis: 4% Извлекаю отобранные кадры: 64 из 83
+  visual_analysis: 4% Извлекаю отобранные кадры: 65 из 83
+  visual_analysis: 4% Извлекаю отобранные кадры: 66 из 83
+  visual_analysis: 4% Извлекаю отобранные кадры: 67 из 83
+  visual_analysis: 4% Извлекаю отобранные кадры: 68 из 83
+  visual_analysis: 4% Извлекаю отобранные кадры: 69 из 83
+  visual_analysis: 4% Извлекаю отобранные кадры: 70 из 83
+  visual_analysis: 4% Извлекаю отобранные кадры: 71 из 83
+  visual_analysis: 4% Извлекаю отобранные кадры: 72 из 83
+  visual_analysis: 4% Извлекаю отобранные кадры: 73 из 83
+  visual_analysis: 4% Извлекаю отобранные кадры: 74 из 83
+  visual_analysis: 4% Извлекаю отобранные кадры: 75 из 83
+  visual_analysis: 4% Извлекаю отобранные кадры: 76 из 83
+  visual_analysis: 5% Извлекаю отобранные кадры: 77 из 83
+  visual_analysis: 5% Извлекаю отобранные кадры: 78 из 83
+  visual_analysis: 5% Извлекаю отобранные кадры: 79 из 83
+  visual_analysis: 5% Извлекаю отобранные кадры: 80 из 83
+  visual_analysis: 5% Извлекаю отобранные кадры: 81 из 83
+  visual_analysis: 5% Извлекаю отобранные кадры: 82 из 83
+  visual_analysis: 5% Извлекаю отобранные кадры: 83 из 83
+  visual_analysis: 5% Отбор кадров завершён
+  visual_analysis: 5% Отобрано кадров: 83
+  visual_analysis: 5% Визуальные метрики: кадр 1 из 83
+  visual_analysis: 5% Визуальные метрики: кадр 2 из 83
+  visual_analysis: 5% Визуальные метрики: кадр 3 из 83
+  visual_analysis: 6% Визуальные метрики: кадр 4 из 83
+  visual_analysis: 6% Визуальные метрики: кадр 5 из 83
+  visual_analysis: 6% Визуальные метрики: кадр 6 из 83
+  visual_analysis: 6% Визуальные метрики: кадр 7 из 83
+  visual_analysis: 6% Визуальные метрики: кадр 8 из 83
+  visual_analysis: 6% Визуальные метрики: кадр 9 из 83
+  visual_analysis: 7% Визуальные метрики: кадр 10 из 83
+  visual_analysis: 7% Визуальные метрики: кадр 11 из 83
+  visual_analysis: 7% Визуальные метрики: кадр 12 из 83
+  visual_analysis: 7% Визуальные метрики: кадр 13 из 83
+  visual_analysis: 7% Визуальные метрики: кадр 14 из 83
+  visual_analysis: 7% Визуальные метрики: кадр 15 из 83
+  visual_analysis: 8% Визуальные метрики: кадр 16 из 83
+  visual_analysis: 8% Визуальные метрики: кадр 17 из 83
+  visual_analysis: 8% Визуальные метрики: кадр 18 из 83
+  visual_analysis: 8% Визуальные метрики: кадр 19 из 83
+  visual_analysis: 8% Визуальные метрики: кадр 20 из 83
+  visual_analysis: 8% Визуальные метрики: кадр 21 из 83
+  visual_analysis: 9% Визуальные метрики: кадр 22 из 83
+  visual_analysis: 9% Визуальные метрики: кадр 23 из 83
+  visual_analysis: 9% Визуальные метрики: кадр 24 из 83
+  visual_analysis: 9% Визуальные метрики: кадр 25 из 83
+  visual_analysis: 9% Визуальные метрики: кадр 26 из 83
+  visual_analysis: 9% Визуальные метрики: кадр 27 из 83
+  visual_analysis: 10% Визуальные метрики: кадр 28 из 83
+  visual_analysis: 10% Визуальные метрики: кадр 29 из 83
+  visual_analysis: 10% Визуальные метрики: кадр 30 из 83
+  visual_analysis: 10% Визуальные метрики: кадр 31 из 83
+  visual_analysis: 10% Визуальные метрики: кадр 32 из 83
+  visual_analysis: 10% Визуальные метрики: кадр 33 из 83
+  visual_analysis: 11% Визуальные метрики: кадр 34 из 83
+  visual_analysis: 11% Визуальные метрики: кадр 35 из 83
+  visual_analysis: 11% Визуальные метрики: кадр 36 из 83
+  visual_analysis: 11% Визуальные метрики: кадр 37 из 83
+  visual_analysis: 11% Визуальные метрики: кадр 38 из 83
+  visual_analysis: 12% Визуальные метрики: кадр 39 из 83
+  visual_analysis: 12% Визуальные метрики: кадр 40 из 83
+  visual_analysis: 12% Визуальные метрики: кадр 41 из 83
+  visual_analysis: 12% Визуальные метрики: кадр 42 из 83
+  visual_analysis: 12% Визуальные метрики: кадр 43 из 83
+  visual_analysis: 12% Визуальные метрики: кадр 44 из 83
+  visual_analysis: 13% Визуальные метрики: кадр 45 из 83
+  visual_analysis: 13% Визуальные метрики: кадр 46 из 83
+  visual_analysis: 13% Визуальные метрики: кадр 47 из 83
+  visual_analysis: 13% Визуальные метрики: кадр 48 из 83
+  visual_analysis: 13% Визуальные метрики: кадр 49 из 83
+  visual_analysis: 13% Визуальные метрики: кадр 50 из 83
+  visual_analysis: 14% Визуальные метрики: кадр 51 из 83Using a slow image processor as `use_fast` is unset and a slow processor was saved with this model. `use_fast=True` will be the default behavior in v4.52, even if the model was saved with a slow processor. This will result in minor differences in outputs. You'll still be able to use a slow processor with `use_fast=False`.
+D:\teamwok\video-service\backend\.venv\Lib\site-packages\transformers\image_processing_base.py:417: UserWarning: The following named arguments are not valid for `SegformerImageProcessor.__init__` and were ignored: 'reduce_labels'
+  image_processor = cls(**image_processor_dict)
+[ WARN:0@4597.729] global net_impl_backend.cpp:345 cv::dnn::dnn5_v20260605::Net::Impl::setPreferableTarget Targets are not supported by the new graph engine for now
+
+  visual_analysis: 14% Визуальные метрики: кадр 52 из 83
+  visual_analysis: 14% Визуальные метрики: кадр 53 из 83
+  visual_analysis: 14% Визуальные метрики: кадр 54 из 83
+  visual_analysis: 14% Визуальные метрики: кадр 55 из 83
+  visual_analysis: 14% Визуальные метрики: кадр 56 из 83
+  visual_analysis: 15% Визуальные метрики: кадр 57 из 83
+  visual_analysis: 15% Визуальные метрики: кадр 58 из 83
+  visual_analysis: 15% Визуальные метрики: кадр 59 из 83
+  visual_analysis: 15% Визуальные метрики: кадр 60 из 83
+  visual_analysis: 15% Визуальные метрики: кадр 61 из 83
+  visual_analysis: 15% Визуальные метрики: кадр 62 из 83
+  visual_analysis: 16% Визуальные метрики: кадр 63 из 83
+  visual_analysis: 16% Визуальные метрики: кадр 64 из 83
+  visual_analysis: 16% Визуальные метрики: кадр 65 из 83
+  visual_analysis: 16% Визуальные метрики: кадр 66 из 83
+  visual_analysis: 16% Визуальные метрики: кадр 67 из 83
+  visual_analysis: 17% Визуальные метрики: кадр 68 из 83
+  visual_analysis: 17% Визуальные метрики: кадр 69 из 83
+  visual_analysis: 17% Визуальные метрики: кадр 70 из 83
+  visual_analysis: 17% Визуальные метрики: кадр 71 из 83
+  visual_analysis: 17% Визуальные метрики: кадр 72 из 83
+  visual_analysis: 17% Визуальные метрики: кадр 73 из 83
+  visual_analysis: 18% Визуальные метрики: кадр 74 из 83
+  visual_analysis: 18% Визуальные метрики: кадр 75 из 83
+  visual_analysis: 18% Визуальные метрики: кадр 76 из 83
+  visual_analysis: 18% Визуальные метрики: кадр 77 из 83
+  visual_analysis: 18% Визуальные метрики: кадр 78 из 83
+  visual_analysis: 18% Визуальные метрики: кадр 79 из 83
+  visual_analysis: 19% Визуальные метрики: кадр 80 из 83
+  visual_analysis: 19% Визуальные метрики: кадр 81 из 83
+  visual_analysis: 19% Визуальные метрики: кадр 82 из 83
+  visual_analysis: 19% Визуальные метрики: кадр 83 из 83
+  visual_analysis: 19% Гео-улики: кадр 1/24
+  visual_analysis: 21% Гео-улики: кадр 2/24
+  visual_analysis: 23% Гео-улики: кадр 3/24
+  visual_analysis: 25% Гео-улики: кадр 4/24
+  visual_analysis: 26% Гео-улики: кадр 5/24
+  visual_analysis: 28% Гео-улики: кадр 6/24
+  visual_analysis: 30% Гео-улики: кадр 7/24
+  visual_analysis: 32% Гео-улики: кадр 8/24
+  visual_analysis: 34% Гео-улики: кадр 9/24
+  visual_analysis: 35% Гео-улики: кадр 10/24
+  visual_analysis: 37% Гео-улики: кадр 11/24
+  visual_analysis: 39% Гео-улики: кадр 12/24
+  visual_analysis: 41% Гео-улики: кадр 13/24
+  visual_analysis: 42% Гео-улики: кадр 14/24
+  visual_analysis: 44% Гео-улики: кадр 15/24
+  visual_analysis: 46% Гео-улики: кадр 16/24
+  visual_analysis: 48% Гео-улики: кадр 17/24
+  visual_analysis: 50% Гео-улики: кадр 18/24
+  visual_analysis: 51% Гео-улики: кадр 19/24
+  visual_analysis: 53% Гео-улики: кадр 20/24
+  visual_analysis: 55% Гео-улики: кадр 21/24
+  visual_analysis: 57% Гео-улики: кадр 22/24
+  visual_analysis: 58% Гео-улики: кадр 23/24
+  visual_analysis: 60% Гео-улики: кадр 24/24
+  visual_analysis: 62% Гео-улики: анализ кадров завершён
+  visual_analysis: 72% Загружаю модель объектов и признаков места
+  visual_analysis: 72% Анализ объектов: кадр 1/83
+  visual_analysis: 72% Анализ объектов: кадр 2/83
+  visual_analysis: 72% Анализ объектов: кадр 3/83
+  visual_analysis: 72% Анализ объектов: кадр 4/83
+  visual_analysis: 72% Анализ объектов: кадр 5/83
+  visual_analysis: 73% Анализ объектов: кадр 6/83
+  visual_analysis: 73% Анализ объектов: кадр 7/83
+  visual_analysis: 73% Анализ объектов: кадр 8/83
+  visual_analysis: 73% Анализ объектов: кадр 9/83
+  visual_analysis: 74% Анализ объектов: кадр 10/83
+  visual_analysis: 74% Анализ объектов: кадр 11/83
+  visual_analysis: 74% Анализ объектов: кадр 12/83
+  visual_analysis: 74% Анализ объектов: кадр 13/83
+  visual_analysis: 74% Анализ объектов: кадр 14/83
+  visual_analysis: 75% Анализ объектов: кадр 15/83
+  visual_analysis: 75% Анализ объектов: кадр 16/83
+  visual_analysis: 75% Анализ объектов: кадр 17/83
+  visual_analysis: 75% Анализ объектов: кадр 18/83
+  visual_analysis: 76% Анализ объектов: кадр 19/83
+  visual_analysis: 76% Анализ объектов: кадр 20/83
+  visual_analysis: 76% Анализ объектов: кадр 21/83
+  visual_analysis: 76% Анализ объектов: кадр 22/83
+  visual_analysis: 77% Анализ объектов: кадр 23/83
+  visual_analysis: 77% Анализ объектов: кадр 24/83
+  visual_analysis: 77% Анализ объектов: кадр 25/83
+  visual_analysis: 77% Анализ объектов: кадр 26/83
+  visual_analysis: 77% Анализ объектов: кадр 27/83
+  visual_analysis: 78% Анализ объектов: кадр 28/83
+  visual_analysis: 78% Анализ объектов: кадр 29/83
+  visual_analysis: 78% Анализ объектов: кадр 30/83
+  visual_analysis: 78% Анализ объектов: кадр 31/83
+  visual_analysis: 79% Анализ объектов: кадр 32/83
+  visual_analysis: 79% Анализ объектов: кадр 33/83
+  visual_analysis: 79% Анализ объектов: кадр 34/83
+  visual_analysis: 79% Анализ объектов: кадр 35/83
+  visual_analysis: 80% Анализ объектов: кадр 36/83
+  visual_analysis: 80% Анализ объектов: кадр 37/83
+  visual_analysis: 80% Анализ объектов: кадр 38/83
+  visual_analysis: 80% Анализ объектов: кадр 39/83
+  visual_analysis: 80% Анализ объектов: кадр 40/83
+  visual_analysis: 81% Анализ объектов: кадр 41/83
+  visual_analysis: 81% Анализ объектов: кадр 42/83
+  visual_analysis: 81% Анализ объектов: кадр 43/83
+  visual_analysis: 81% Анализ объектов: кадр 44/83
+  visual_analysis: 82% Анализ объектов: кадр 45/83
+  visual_analysis: 82% Анализ объектов: кадр 46/83
+  visual_analysis: 82% Анализ объектов: кадр 47/83
+  visual_analysis: 82% Анализ объектов: кадр 48/83
+  visual_analysis: 82% Анализ объектов: кадр 49/83
+  visual_analysis: 83% Анализ объектов: кадр 50/83
+  visual_analysis: 83% Анализ объектов: кадр 51/83
+  visual_analysis: 83% Анализ объектов: кадр 52/83
+  visual_analysis: 83% Анализ объектов: кадр 53/83
+  visual_analysis: 84% Анализ объектов: кадр 54/83
+  visual_analysis: 84% Анализ объектов: кадр 55/83
+  visual_analysis: 84% Анализ объектов: кадр 56/83
+  visual_analysis: 84% Анализ объектов: кадр 57/83
+  visual_analysis: 85% Анализ объектов: кадр 58/83
+  visual_analysis: 85% Анализ объектов: кадр 59/83
+  visual_analysis: 85% Анализ объектов: кадр 60/83
+  visual_analysis: 85% Анализ объектов: кадр 61/83
+  visual_analysis: 85% Анализ объектов: кадр 62/83
+  visual_analysis: 86% Анализ объектов: кадр 63/83
+  visual_analysis: 86% Анализ объектов: кадр 64/83
+  visual_analysis: 86% Анализ объектов: кадр 65/83
+  visual_analysis: 86% Анализ объектов: кадр 66/83
+  visual_analysis: 87% Анализ объектов: кадр 67/83
+  visual_analysis: 87% Анализ объектов: кадр 68/83
+  visual_analysis: 87% Анализ объектов: кадр 69/83
+  visual_analysis: 87% Анализ объектов: кадр 70/83
+  visual_analysis: 88% Анализ объектов: кадр 71/83
+  visual_analysis: 88% Анализ объектов: кадр 72/83
+  visual_analysis: 88% Анализ объектов: кадр 73/83
+  visual_analysis: 88% Анализ объектов: кадр 74/83
+  visual_analysis: 88% Анализ объектов: кадр 75/83
+  visual_analysis: 89% Анализ объектов: кадр 76/83
+  visual_analysis: 89% Анализ объектов: кадр 77/83
+  visual_analysis: 89% Анализ объектов: кадр 78/83
+  visual_analysis: 89% Анализ объектов: кадр 79/83
+  visual_analysis: 90% Анализ объектов: кадр 80/83
+  visual_analysis: 90% Анализ объектов: кадр 81/83
+  visual_analysis: 90% Анализ объектов: кадр 82/83
+  visual_analysis: 90% Анализ объектов: кадр 83/83
+  visual_analysis: 90% Анализ объектов завершён
+  visual_analysis: 90% Поиск лиц: кадр 1 из 83
+  visual_analysis: 91% Поиск лиц: кадр 2 из 83
+  visual_analysis: 91% Поиск лиц: кадр 3 из 83
+  visual_analysis: 91% Поиск лиц: кадр 4 из 83
+  visual_analysis: 91% Поиск лиц: кадр 5 из 83
+  visual_analysis: 91% Поиск лиц: кадр 6 из 83
+  visual_analysis: 91% Поиск лиц: кадр 7 из 83
+  visual_analysis: 91% Поиск лиц: кадр 8 из 83
+  visual_analysis: 91% Поиск лиц: кадр 9 из 83
+  visual_analysis: 91% Поиск лиц: кадр 10 из 83
+  visual_analysis: 91% Поиск лиц: кадр 11 из 83
+  visual_analysis: 91% Поиск лиц: кадр 12 из 83
+  visual_analysis: 91% Поиск лиц: кадр 13 из 83
+  visual_analysis: 91% Поиск лиц: кадр 14 из 83
+  visual_analysis: 91% Поиск лиц: кадр 15 из 83
+  visual_analysis: 91% Поиск лиц: кадр 16 из 83
+  visual_analysis: 91% Поиск лиц: кадр 17 из 83
+  visual_analysis: 91% Поиск лиц: кадр 18 из 83
+  visual_analysis: 92% Поиск лиц: кадр 19 из 83
+  visual_analysis: 92% Поиск лиц: кадр 20 из 83
+  visual_analysis: 92% Поиск лиц: кадр 21 из 83
+  visual_analysis: 92% Поиск лиц: кадр 22 из 83
+  visual_analysis: 92% Поиск лиц: кадр 23 из 83
+  visual_analysis: 92% Поиск лиц: кадр 24 из 83
+  visual_analysis: 92% Поиск лиц: кадр 25 из 83
+  visual_analysis: 92% Поиск лиц: кадр 26 из 83
+  visual_analysis: 92% Поиск лиц: кадр 27 из 83
+  visual_analysis: 92% Поиск лиц: кадр 28 из 83
+  visual_analysis: 92% Поиск лиц: кадр 29 из 83
+  visual_analysis: 92% Поиск лиц: кадр 30 из 83
+  visual_analysis: 92% Поиск лиц: кадр 31 из 83
+  visual_analysis: 92% Поиск лиц: кадр 32 из 83
+  visual_analysis: 92% Поиск лиц: кадр 33 из 83
+  visual_analysis: 92% Поиск лиц: кадр 34 из 83
+  visual_analysis: 92% Поиск лиц: кадр 35 из 83
+  visual_analysis: 93% Поиск лиц: кадр 36 из 83
+  visual_analysis: 93% Поиск лиц: кадр 37 из 83
+  visual_analysis: 93% Поиск лиц: кадр 38 из 83
+  visual_analysis: 93% Поиск лиц: кадр 39 из 83
+  visual_analysis: 93% Поиск лиц: кадр 40 из 83
+  visual_analysis: 93% Поиск лиц: кадр 41 из 83
+  visual_analysis: 93% Поиск лиц: кадр 42 из 83
+  visual_analysis: 93% Поиск лиц: кадр 43 из 83
+  visual_analysis: 93% Поиск лиц: кадр 44 из 83
+  visual_analysis: 93% Поиск лиц: кадр 45 из 83
+  visual_analysis: 93% Поиск лиц: кадр 46 из 83
+  visual_analysis: 93% Поиск лиц: кадр 47 из 83
+  visual_analysis: 93% Поиск лиц: кадр 48 из 83
+  visual_analysis: 93% Поиск лиц: кадр 49 из 83
+  visual_analysis: 93% Поиск лиц: кадр 50 из 83
+  visual_analysis: 93% Поиск лиц: кадр 51 из 83
+  visual_analysis: 93% Поиск лиц: кадр 52 из 83
+  visual_analysis: 93% Поиск лиц: кадр 53 из 83
+  visual_analysis: 94% Поиск лиц: кадр 54 из 83
+  visual_analysis: 94% Поиск лиц: кадр 55 из 83
+  visual_analysis: 94% Поиск лиц: кадр 56 из 83
+  visual_analysis: 94% Поиск лиц: кадр 57 из 83
+  visual_analysis: 94% Поиск лиц: кадр 58 из 83
+  visual_analysis: 94% Поиск лиц: кадр 59 из 83
+  visual_analysis: 94% Поиск лиц: кадр 60 из 83
+  visual_analysis: 94% Поиск лиц: кадр 61 из 83
+  visual_analysis: 94% Поиск лиц: кадр 62 из 83
+  visual_analysis: 94% Поиск лиц: кадр 63 из 83
+  visual_analysis: 94% Поиск лиц: кадр 64 из 83
+  visual_analysis: 94% Поиск лиц: кадр 65 из 83
+  visual_analysis: 94% Поиск лиц: кадр 66 из 83
+  visual_analysis: 94% Поиск лиц: кадр 67 из 83
+  visual_analysis: 94% Поиск лиц: кадр 68 из 83
+  visual_analysis: 94% Поиск лиц: кадр 69 из 83
+  visual_analysis: 94% Поиск лиц: кадр 70 из 83
+  visual_analysis: 95% Поиск лиц: кадр 71 из 83
+  visual_analysis: 95% Поиск лиц: кадр 72 из 83
+  visual_analysis: 95% Поиск лиц: кадр 73 из 83
+  visual_analysis: 95% Поиск лиц: кадр 74 из 83
+  visual_analysis: 95% Поиск лиц: кадр 75 из 83
+  visual_analysis: 95% Поиск лиц: кадр 76 из 83
+  visual_analysis: 95% Поиск лиц: кадр 77 из 83
+  visual_analysis: 95% Поиск лиц: кадр 78 из 83
+  visual_analysis: 95% Поиск лиц: кадр 79 из 83
+  visual_analysis: 95% Поиск лиц: кадр 80 из 83
+  visual_analysis: 95% Поиск лиц: кадр 81 из 83
+  visual_analysis: 95% Поиск лиц: кадр 82 из 83
+  visual_analysis: 95% Поиск лиц: кадр 83 из 83
+  visual_analysis: 95% Фенология и стек повторяющихся объектов
+  visual_analysis: 100% Визуальный анализ завершён
+[visual_analysis] готово за 4604.2 с
+[location_evidence] старт (run_id=recompute_location_evidence_1796469148)
+  location_evidence: 0% Собираю текстовые географические признаки
+  location_evidence: 0% Разбираю текст и метаданные: 1/2
+  location_evidence: 40% Добавляю GPS и сведения об устройстве
+  location_evidence: 55% Добавляю визуальный и звуковой профиль
+  location_evidence: 65% Добавляю слабые улики: фенология, птицы, столбы
+  location_evidence: 75% Формирую локационное досье
+  location_evidence: 100% Локационное досье готово
+[location_evidence] готово за 1.0 с
+[summary] старт (run_id=recompute_summary_1796469149)
+  summary: 0% Читаю расшифровку и надписи
+  summary: 40% Выделяю темы и ключевые слова
+  summary: 65% Отбираю тезисы и выводы
+  summary: 85% Собираю краткий обзор
+  summary: 100% Конспект готов
+[summary] готово за 0.0 с
+[map_localization] старт (run_id=recompute_map_localization_1796469149)
+  map_localization: 5% Заполняю поля поиска из результатов этапов
+  map_localization: 25% Строю априорные полосы и рамку поиска
+  map_localization: 40% Геокодирую топонимы и км-столбы
+  map_localization: 70% Сужаю область поиска
+  map_localization: 85% Сохраняю карту поиска
+  map_localization: 100% Координат недостаточно для точки: область поиска ?390.907 км по большей стороне (113141 км?), основание — априорные признаки, уверенность низкая.
+[map_localization] готово за 0.1 с
+
+Записано: D:\teamwok\video-service\backend\data\7f32c8426951421a8a23ae7fa65b3036\job_fixed.json
+EXIT:0

@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import UploadOptions from "./UploadOptions.jsx";
 import UploadSettings from "./UploadSettings.jsx";
 import UploadActions from "./UploadActions.jsx";
+import AIProviderSelector from "../aiProviderSelector/AIProviderSelector.jsx";
 import {
     defaultsFromSchema,
     fetchOptionSchema,
@@ -251,6 +252,8 @@ export default function UploadPanel({
                             parameters={settingParameters}
                             onChange={setOption}
                         />
+
+                        <AIProviderSelector />
 
 
 

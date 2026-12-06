@@ -339,6 +339,22 @@ PREPARED_SUBDIR = "prepared"
 RESULT_SUBDIR = "result"
 RESULT_FILENAME = "coordinates.json"
 
+# ─────────────────── geo_match: геометрия BEV ↔ OSM ─────────
+#
+# Юнион-индекс OSM: GeoJSON, строится osm_store.build_index()
+# из .osm.pbf Тверской области (нужен pyosmium). Путь можно
+# переопределить переменной окружения GEO_MATCH_OSM_INDEX.
+# Без индекса стадия честно сообщает о деградации, а не выдаёт
+# пустой результат.
+GEO_MATCH_ENABLED = True
+GEO_MATCH_OSM_INDEX = DATA_DIR / "osm" / "osm_tver.geojson"
+GEO_MATCH_ORIGIN_LON = 35.9
+GEO_MATCH_ORIGIN_LAT = 57.0
+GEO_MATCH_TILE_M = 2000.0
+GEO_MATCH_RADIUS_KM = 30.0
+GEO_MATCH_MAX_TILES = 160
+GEO_MATCH_MIN_COVERAGE = 0.6
+
 # ─────────────────────────── этапы ───────────────────────────
 
 STAGE_WEIGHTS = {
@@ -348,12 +364,13 @@ STAGE_WEIGHTS = {
     "speech": 9.0,
     "audio_structure": 3.0,
     "structure": 3.0,
-    "visual_analysis": 29.0,
-    "place_profile": 17.0,
+    "visual_analysis": 27.0,
+    "place_profile": 16.0,
     "location_evidence": 8.0,
     "summary": 4.0,
     "video_structure": 3.0,
-    "location_prompt": 9.0,
+    "location_prompt": 8.0,
     "map_localization": 3.0,
     "map_area": 1.0,
+    "geo_match": 4.0,
 }

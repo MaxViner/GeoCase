@@ -18,6 +18,7 @@ export default function AnalysisSections({
     onError,
     onRetry,
     onReview,
+    onRefresh,
 }) {
     return (
         <>
@@ -53,7 +54,7 @@ export default function AnalysisSections({
             </Section>
 
             <Section id="section-location-prompt">
-                <LocationPromptPanel job={job} onRetry={onRetry} />
+                <LocationPromptPanel job={job} onRetry={onRetry} onRefresh={onRefresh} />
             </Section>
 
             {/* Завершающая стадия: точка съёмки или область поиска

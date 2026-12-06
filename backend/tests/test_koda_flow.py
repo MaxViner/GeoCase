@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 from fastapi.testclient import TestClient
 
 from app.api.server import appServer
-from app.services.kodaFlowService import mapper, flowConfig
-from app.services.kodaFlowService.client import (
+from app.services.aiService.kodaFlow import mapper
+from app.services.aiService.kodaFlow.client import (
     build_payload,
     parse_response,
 )
+from app.services.aiService.kodaFlow import flowConfig
 
 
 # ─────────────────────── парсер ответа ───────────────────────
@@ -66,7 +69,7 @@ def test_parse_response_plain_text_raises():
     """Ответ без JSON — ошибка контракта (нет блока «Ответ на webhook»
     или агент вернул текст с пояснениями)."""
 
-    from app.services.kodaFlowService.client import FlowServiceError
+    from app.services.aiService.kodaFlow.client import FlowServiceError
 
     with pytest.raises(FlowServiceError):
         parse_response("Просто текст без JSON")
@@ -82,7 +85,313 @@ def test_parse_response_empty_raises():
         parse_response("   ")
 
 
-# ─────────────────────── маппер ответа ───────────────────────
+def test_flow_service_error_keeps_status():
+    """Ошибка транспорта сохраняет HTTP-код ответа.
+
+    Без инициализатора с ``status`` любой отказ потока (401 — неверный
+    токен, 404 — поток не активирован, 413 — большое тело) превращался
+    в TypeError и HTTP 500 вместо внятного сообщения.
+    """
+
+    from app.services.aiService.kodaFlow.client import FlowServiceError
+
+    error = FlowServiceError("Поток отклонил запрос", status=401)
+
+    assert error.status == 401
+    assert "отклонил" in str(error)
+    assert FlowServiceError("Без кода").status is None
+
+
+# ─────────────────── асинхронный режим: журнал запусков ───────────────────
+
+
+def test_find_run_file_in_flow_subdir(monkeypatch, tmp_path):
+    """Журнал ищется в runs/<flow_id>/<run_id>.json, а не в runs/<run_id>.json.
+
+    Koda Desktop раскладывает историю по папкам потоков; плоский
+    поиск не находил запуск, и опрос всегда заканчивался таймаутом.
+    """
+
+    from app.services.aiService.kodaFlow import client
+
+    flow_dir = tmp_path / "runs" / "flow-uuid"
+    flow_dir.mkdir(parents=True)
+    (flow_dir / "run-uuid.json").write_text(
+        '{"status": "error", "error": "boom"}',
+        encoding="utf-8",
+    )
+
+    monkeypatch.setattr(client, "_FLOW_RUNS_DIR", tmp_path / "runs")
+
+    run = client._find_run_file("run-uuid")
+
+    assert run is not None
+    assert run["status"] == "error"
+    assert client._find_run_file("missing") is None
+
+
+def test_poll_run_result_reports_flow_error(monkeypatch, tmp_path):
+    """Упавший запуск сразу превращается в понятную ошибку потока."""
+
+    from app.services.aiService.kodaFlow import client
+
+    flow_dir = tmp_path / "runs" / "flow-uuid"
+    flow_dir.mkdir(parents=True)
+    (flow_dir / "run-uuid.json").write_text(
+        json.dumps(
+            {"status": "error", "error": "Процесс агента завершился (код 1)"},
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+
+    monkeypatch.setattr(client, "_FLOW_RUNS_DIR", tmp_path / "runs")
+    monkeypatch.setattr(client, "_FLOW_OUTPUTS_DIR", tmp_path / "outputs")
+
+    with pytest.raises(client.FlowServiceError) as error:
+        client._poll_run_result(
+            "http://127.0.0.1:1/webhook/x/event",
+            "run-uuid",
+            timeout=3,
+            poll_interval=0.1,
+        )
+
+    assert "код 1" in str(error.value)
+
+
+def test_extract_webhook_output_finds_answer(monkeypatch, tmp_path):
+    """Ответ агента достаётся из outputs/<run_id>/<node>.json."""
+
+    from app.services.aiService.kodaFlow import client
+
+    run_id = "run-uuid"
+    node_dir = tmp_path / "outputs" / run_id
+    node_dir.mkdir(parents=True)
+    (node_dir / "agent-node.json").write_text(
+        json.dumps(
+            {
+                "runId": run_id,
+                "nodeId": "agent-node",
+                "outputs": {
+                    "main": [
+                        {
+                            "json": {
+                                "hypotheses": [
+                                    {"label": "Р-132, 45 км", "confidence": 0.8}
+                                ],
+                                "summary": "трасса",
+                            }
+                        }
+                    ]
+                },
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+
+    monkeypatch.setattr(client, "_FLOW_OUTPUTS_DIR", tmp_path / "outputs")
+
+    answer = client._extract_webhook_output(run_id)
+
+    assert answer is not None
+    assert answer["hypotheses"][0]["label"] == "Р-132, 45 км"
+
+
+def test_extract_webhook_output_ignores_trigger_echo(monkeypatch, tmp_path):
+    """Эхо входа из webhook-блока не принимается за ответ агента."""
+
+    from app.services.aiService.kodaFlow import client
+
+    run_id = "run-uuid"
+    node_dir = tmp_path / "outputs" / run_id
+    node_dir.mkdir(parents=True)
+    (node_dir / "trigger-node.json").write_text(
+        json.dumps(
+            {
+                "runId": run_id,
+                "nodeId": "trigger-node",
+                "outputs": {
+                    "main": [
+                        {
+                            "json": {
+                                "body": {
+                                    "job_id": "abc",
+                                    "description": "наш же запрос",
+                                    "frames": [],
+                                    "frame_count": 0,
+                                }
+                            }
+                        }
+                    ]
+                },
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+
+    monkeypatch.setattr(client, "_FLOW_OUTPUTS_DIR", tmp_path / "outputs")
+
+    assert client._extract_webhook_output(run_id) is None
+
+
+# ─────────────────────── copy_frames: относительный путь ───────────────────────
+
+
+def test_copy_frames_relative_path(monkeypatch, tmp_path):
+    """copy_frames кладёт относительный путь внутри проекта Koda."""
+
+    from app.services.aiService.kodaFlow import client
+
+    asset_dir = tmp_path / "koda_projects" / "geoflow"
+    asset_dir.mkdir(parents=True)
+
+    monkeypatch.setenv("KODA_FLOW_ASSET_DIR", str(asset_dir))
+
+    # Хранилище задания: кадр лежит в runs/<run>/frame_01.jpg
+    storage_root = tmp_path / "storage" / "job-hex"
+    runs_dir = storage_root / "runs" / "run-abc"
+    runs_dir.mkdir(parents=True)
+    (runs_dir / "frame_01.jpg").write_bytes(b"fake-jpeg")
+    (runs_dir / "frame_02.jpg").write_bytes(b"fake-jpeg-2")
+
+    class MockStorage:
+        def resolve(self, rel):
+            return storage_root / rel
+
+    frames = [
+        {"timestamp": 1.0, "artifact": "runs/run-abc/frame_01.jpg"},
+        {"timestamp": 2.0, "artifact": "runs/run-abc/frame_02.jpg"},
+    ]
+
+    result = client.copy_frames(frames, MockStorage(), "job-hex", "run-abc")
+
+    # Путь должен быть относительным — без префикса asset_dir
+    for item in result:
+        assert item["path"] is not None
+        # Проверяем, что путь не начинается с корня — это относительный путь
+        assert not item["path"].startswith(str(tmp_path))
+        # Путь должен содержать koda-flow/job/run
+        assert "koda-flow" in item["path"]
+        assert "job-hex" in item["path"]
+        assert "run-abc" in item["path"]
+
+    # Файлы реально скопированы
+    dest_dir = asset_dir / "koda-flow" / "job-hex" / "run-abc"
+    assert (dest_dir / "frame_01.jpg").exists()
+    assert (dest_dir / "frame_02.jpg").exists()
+
+
+def test_copy_frames_inside_project_not_copied(monkeypatch, tmp_path):
+    """Кадры уже внутри проекта Koda (проект = backend/data):
+    копирование не нужно, путь плавающий — <job>/runs/<run>/..."""
+
+    from app.services.aiService.kodaFlow import client
+
+    # Проект Koda = папка data: у каждого задания своя подпапка.
+    data_dir = tmp_path / "data"
+    job_dir = data_dir / "aaaa1111bbbb2222"
+    frames_dir = job_dir / "runs" / "run-xyz" / "frames"
+    frames_dir.mkdir(parents=True)
+    (frames_dir / "frame_000012.jpg").write_bytes(b"jpeg-a")
+    (frames_dir / "frame_000099.jpg").write_bytes(b"jpeg-b")
+
+    monkeypatch.setenv("KODA_FLOW_ASSET_DIR", str(data_dir))
+
+    class MockStorage:
+        def resolve(self, rel):
+            return job_dir / rel
+
+    frames = [
+        {"timestamp": 1.0, "artifact": "runs/run-xyz/frames/frame_000012.jpg"},
+        {"timestamp": 9.0, "artifact": "runs/run-xyz/frames/frame_000099.jpg"},
+    ]
+
+    result = client.copy_frames(frames, MockStorage(), "aaaa1111bbbb2222", "run-xyz")
+
+    # Путь указывает прямо на исходный файл, без копирования.
+    expected = "aaaa1111bbbb2222/runs/run-xyz/frames"
+    assert result[0]["path"] == f"{expected}/frame_000012.jpg"
+    assert result[1]["path"] == f"{expected}/frame_000099.jpg"
+
+    # Ничего не скопировано в koda-flow — файлы остались на месте.
+    assert not (data_dir / "koda-flow").exists()
+
+
+def test_copy_frames_mixed_src_outside_project(monkeypatch, tmp_path):
+    """Один кадр снаружи проекта — копируются все, путь стабильный."""
+
+    from app.services.aiService.kodaFlow import client
+
+    data_dir = tmp_path / "data"
+    inside_dir = data_dir / "job-1" / "runs" / "r1"
+    inside_dir.mkdir(parents=True)
+    (inside_dir / "a.jpg").write_bytes(b"a")
+
+    outside = tmp_path / "elsewhere"
+    outside.mkdir(parents=True)
+    (outside / "b.jpg").write_bytes(b"b")
+
+    monkeypatch.setenv("KODA_FLOW_ASSET_DIR", str(data_dir))
+
+    class MockStorage:
+        def resolve(self, rel):
+            return data_dir / rel if rel.startswith("job-1") else outside / rel
+
+    frames = [
+        {"timestamp": 1.0, "artifact": "job-1/runs/r1/a.jpg"},
+        {"timestamp": 2.0, "artifact": "b.jpg"},
+    ]
+
+    result = client.copy_frames(frames, MockStorage(), "job-1", "r1")
+
+    # Оба пути относительные и ведут в копию внутри проекта.
+    for item in result:
+        assert item["path"] and not Path(item["path"]).is_absolute()
+        assert item["path"].startswith("koda-flow/")
+
+    copied = data_dir / "koda-flow" / "job-1" / "r1"
+    assert sorted(p.name for p in copied.iterdir()) == ["frame_01.jpg", "frame_02.jpg"]
+
+
+def test_copy_frames_no_asset_dir_returns_original(monkeypatch):
+    """Без KODA_FLOW_ASSET_DIR кадры не меняются."""
+
+    from app.services.aiService.kodaFlow import client
+
+    monkeypatch.delenv("KODA_FLOW_ASSET_DIR", raising=False)
+
+    frames = [{"artifact": "x.jpg", "path": "old"}]
+    result = client.copy_frames(frames, None, "job", "run")
+
+    assert result == frames
+
+
+def test_copy_frames_path_relative_not_absolute(monkeypatch, tmp_path):
+    """Путь не должен быть абсолютным — блок вложений агента
+    принимает относительный путь внутри проекта Koda."""
+
+    from app.services.aiService.kodaFlow import client
+
+    asset_dir = tmp_path / "koda_projects" / "geoflow"
+    asset_dir.mkdir(parents=True)
+    monkeypatch.setenv("KODA_FLOW_ASSET_DIR", str(asset_dir))
+
+    storage_root = tmp_path / "storage" / "job-hex"
+    (storage_root / "runs" / "a").mkdir(parents=True)
+    (storage_root / "runs" / "a" / "f.jpg").write_bytes(b"jpg")
+
+    class MockStorage:
+        def resolve(self, rel):
+            return storage_root / rel
+
+    frames = [{"timestamp": 1.0, "artifact": "runs/a/f.jpg"}]
+    result = client.copy_frames(frames, MockStorage(), "j1", "r1")
+
+    # Путь должен быть относительным
+    assert result[0]["path"] is not None
+    assert not Path(result[0]["path"]).is_absolute()
 
 
 def test_map_answer_full():
@@ -408,7 +717,7 @@ class _TmpStorage:
 def frames_env(monkeypatch, tmp_path):
     """collect_frames читает кадры с диска — подменяем хранилище."""
 
-    from app.services.kodaFlowService import service
+    from app.services.aiService.kodaFlow import service
 
     monkeypatch.setattr(
         service.StorageService,
@@ -434,7 +743,7 @@ def _frames_job(frames=None, observations=None):
 def test_collect_frames_prefers_informative(frames_env):
     """Кадр с табличкой и сильной уликой идёт раньше пустого пейзажа."""
 
-    from app.services.kodaFlowService import service
+    from app.services.aiService.kodaFlow import service
 
     for name in ("plain.jpg", "sign.jpg"):
         (frames_env / name).write_bytes(b"x")
@@ -463,7 +772,7 @@ def test_collect_frames_prefers_informative(frames_env):
 def test_collect_frames_from_observations(frames_env):
     """Без result.frames кадры берутся из observations (тот же формат)."""
 
-    from app.services.kodaFlowService import service
+    from app.services.aiService.kodaFlow import service
 
     (frames_env / "obs.jpg").write_bytes(b"x")
 
@@ -481,7 +790,7 @@ def test_collect_frames_from_observations(frames_env):
 def test_collect_frames_respects_limit_and_missing_files(frames_env):
     """Лимит соблюдается, файла нет на диске — в payload он не попадёт."""
 
-    from app.services.kodaFlowService import service
+    from app.services.aiService.kodaFlow import service
 
     for name in ("a.jpg", "b.jpg", "c.jpg"):
         (frames_env / name).write_bytes(b"x")
@@ -688,4 +997,217 @@ def test_flow_status_requires_job(flow_env):
     resp = client.get("/api/jobs/00000000000000000000000000000000/koda-flow/status")
 
     assert resp.status_code == 404
+
+
+# ─────────────────── единый вызов location-prompt/ask ───────────────────
+
+
+def _ask_env(monkeypatch, provider):
+    """Заглушки единого эндпоинта: провайдер выбран, режимы подменены."""
+
+    import app.api.endpoints.location_prompt as lp
+
+    calls = {"flow": [], "retry": []}
+
+    monkeypatch.setattr(lp, "load_job", lambda job_id: {
+        "id": job_id,
+        "stages": {
+            "location_prompt": {
+                "status": "completed",
+                "result": {"prompt": "ищи место", "hypotheses": []},
+            },
+        },
+    })
+    monkeypatch.setattr(lp, "get_settings", lambda: {"provider": provider})
+    monkeypatch.setattr(lp, "flow_configured", lambda: True)
+
+    def fake_flow(job_id, payload):
+        calls["flow"].append(payload)
+
+        return {
+            "prompt": "ЗАДАЧА: определи место съёмки.",
+            "hypotheses": [{"label": "д. Ивановка", "confidence": 0.7}],
+            "summary": "лес",
+            "search_queries": ["Ивановка"],
+            "notes": [],
+            "conflicts": [],
+            "applied": True,
+            "map_search": {"resolution": "point"},
+            "resolution": "point",
+            "candidates": [{"id": "C1"}],
+        }
+
+    monkeypatch.setattr(lp, "run_flow_ask", fake_flow)
+    monkeypatch.setattr(
+        lp,
+        "retry_stage_job",
+        lambda job_id, stage: calls["retry"].append(stage) or {"status": "queued"},
+    )
+
+    return calls
+
+
+def test_ask_unified_flow_mode(monkeypatch):
+    """koda → режим потока: гипотезы приходят сразу в ответе."""
+
+    calls = _ask_env(monkeypatch, "koda")
+
+    client = TestClient(appServer)
+    resp = client.post("/api/jobs/job-1/location-prompt/ask", json={})
+
+    assert resp.status_code == 200, resp.text
+    data = resp.json()
+
+    assert data["mode"] == "flow"
+    assert data["provider"] == "koda"
+    assert data["status"] == "completed"
+    assert data["applied"] is True
+    assert data["hypotheses"][0]["label"] == "д. Ивановка"
+    assert len(calls["flow"]) == 1
+    assert calls["retry"] == []
+
+
+def test_ask_unified_provider_mode(monkeypatch):
+    """Обычный провайдер → этап в очереди, формат ответа тот же."""
+
+    calls = _ask_env(monkeypatch, "zveno")
+
+    client = TestClient(appServer)
+    resp = client.post("/api/jobs/job-1/location-prompt/ask", json={})
+
+    assert resp.status_code == 200, resp.text
+    data = resp.json()
+
+    assert data["mode"] == "provider"
+    assert data["provider"] == "zveno"
+    assert data["status"] == "queued"
+    assert data["prompt"] == "ищи место"
+    assert calls["retry"] == ["location_prompt"]
+    assert calls["flow"] == []
+
+
+def test_ask_unified_koda_not_configured_is_503(monkeypatch):
+    """koda выбран, но webhook не настроен → 503 с подсказкой."""
+
+    import app.api.endpoints.location_prompt as lp
+
+    _ask_env(monkeypatch, "koda")
+    monkeypatch.setattr(lp, "flow_configured", lambda: False)
+
+    client = TestClient(appServer)
+    resp = client.post("/api/jobs/job-1/location-prompt/ask", json={})
+
+    assert resp.status_code == 503
+    assert "Koda Desktop" in resp.json()["detail"]
+
+
+# ─────────────────── выбор провайдера (селектор модели) ───────────────────
+
+
+# Переменные, которые ai_select пишет в os.environ: фиксируем их
+# monkeypatch'ем, чтобы значения вернулись после теста.
+_SELECT_KEYS = (
+    "AI_API_PROVIDER",
+    "AI_API_PROTOCOL",
+    "AI_API_BASE_URL",
+    "AI_API_TIMEOUT",
+    "AI_API_MODEL",
+    "AI_CHAT_MODEL",
+    "AI_VISION_MODEL",
+    "KODA_FLOW_ENABLED",
+)
+
+
+def _isolated_env(monkeypatch, tmp_path):
+    """Временный .env + защищённые переменные окружения процесса."""
+
+    import app.api.endpoints.ai as ai_api
+
+    env_file = tmp_path / ".env"
+    env_file.write_text("AI_API_PROVIDER=zveno\n", encoding="utf-8")
+
+    monkeypatch.setattr(ai_api.ai_config, "ENV_FILE", env_file)
+
+    for key in _SELECT_KEYS:
+        monkeypatch.setenv(key, "sentinel")
+
+    return env_file
+
+
+def test_ai_select_koda_enables_flow(monkeypatch, tmp_path):
+    """Выбор «локального Koda» пишет провайдера и включает поток."""
+
+    env_file = _isolated_env(monkeypatch, tmp_path)
+
+    client = TestClient(appServer)
+    resp = client.post("/api/ai/select", json={"provider": "koda"})
+
+    assert resp.status_code == 200, resp.text
+    data = resp.json()
+
+    assert data["provider"] == "koda"
+    assert data["model"] == "koda-flow"
+    assert data["configured"] is True
+
+    # Ключ не требуется — в отличие от обычных провайдеров.
+    text = env_file.read_text(encoding="utf-8")
+    assert "AI_API_PROVIDER=koda" in text
+    assert "KODA_FLOW_ENABLED=1" in text
+
+
+def test_ai_select_other_provider_disables_flow(monkeypatch, tmp_path):
+    """Выбор обычного провайдера выключает режим потока."""
+
+    env_file = _isolated_env(monkeypatch, tmp_path)
+    monkeypatch.setenv("ZVENO_API_KEY", "test-key")
+
+    client = TestClient(appServer)
+    resp = client.post(
+        "/api/ai/select",
+        json={"provider": "zveno", "model": "some-model"},
+    )
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["provider"] == "zveno"
+
+    text = env_file.read_text(encoding="utf-8")
+    assert "AI_API_PROVIDER=zveno" in text
+    assert "KODA_FLOW_ENABLED=0" in text
+
+
+def test_ai_select_koda_needs_no_api_key(monkeypatch, tmp_path):
+    """Без ключа koda выбирается, а обычный провайдер — нет."""
+
+    _isolated_env(monkeypatch, tmp_path)
+
+    # Убираем все имена, где aiConfig ищет ключ провайдера.
+    for name in (
+        "ZVENO_API_KEY",
+        "AI_API_KEY",
+        "ROUTERAPI_API_KEY",
+        "OPENROUTER_API_KEY",
+        "PLNEX_API_KEY",
+        "OPENAI_API_KEY",
+    ):
+        monkeypatch.delenv(name, raising=False)
+
+    client = TestClient(appServer)
+
+    ok = client.post("/api/ai/select", json={"provider": "koda"})
+    missing_key = client.post("/api/ai/select", json={"provider": "zveno"})
+
+    assert ok.status_code == 200
+    assert missing_key.status_code == 400
+
+
+def test_providers_endpoint_lists_koda(monkeypatch):
+    """Селектор получает koda всегда доступным (локальный хост)."""
+
+    import app.api.endpoints.ai as ai_api
+
+    payload = ai_api.ai_providers()
+
+    assert "koda" in payload["providers"]
+    assert payload["providers"]["koda"]["available"] is True
+    assert "koda" in payload["labels"]
 

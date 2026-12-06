@@ -13,14 +13,14 @@ from __future__ import annotations
 from app.config import MAP_SEARCH_ENABLED
 from app.core.engine.engine import evaluate as run_engine
 from app.core.engine.resolver import enrich_result
-from app.core.evidence.contract import build_context
+from app.core.engine.conclusions.evidence.contract import build_context
 from app.core.jobs import load_job, mutate_job
 from app.services.mapLocalizationService.recount import (
     MapSearchBusy,
     _refresh_map_area,
 )
 from app.services.mapLocalizationService.inputs import load_evidence
-from app.services.reportingService.conclusions.conclusions import render
+from app.core.engine.conclusions.conclusions import render
 from app.storage import StorageService
 from app.utils.errors import JobNotFound
 

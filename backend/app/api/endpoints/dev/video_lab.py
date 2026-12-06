@@ -37,7 +37,7 @@ from starlette.concurrency import run_in_threadpool
 
 
 from app.config import DATA_DIR
-from app.services.geoCluesService import analyze_frame as analyze_geo_clues
+from app.services.geoInspectorService.geoClues import analyze_frame as analyze_geo_clues
 from app.services.visualAnalysisService.faces import detect_faces
 from app.services.visualAnalysisService.metrics import (
     analyze_frame,
@@ -495,7 +495,7 @@ async def analyze_frame_endpoint(
 async def analyze_scenes(
     lab_id: str,
 ) -> dict:
-    from app.services.visualInspectorService.scenes import extract_scenes
+    from app.services.visualAnalysisService.scenes import extract_scenes
 
     data = _lab_json(lab_id)
     folder = _lab_dir(lab_id)

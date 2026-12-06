@@ -17,7 +17,7 @@ storage.resolve(artifact) по folder-relative ссылкам из stages.
 import unicodedata
 
 from app.storage import StorageService
-from app.services import text_sources
+from app.services.visualAnalysisService import text_sources
 from app.utils.errors import SkipStage
 
 

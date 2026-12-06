@@ -1,0 +1,136 @@
+/* ─── AI Provider Selector ─── */
+/* Стиль: как другие карточки интерфейса — bg-soft, line, accent */
+
+.ai-provider {
+    margin-top: 16px;
+    padding: 14px 18px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--bg-soft, rgba(255, 255, 255, 0.03));
+}
+
+.ai-provider__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 10px;
+    flex-wrap: wrap;
+}
+
+.ai-provider__title {
+    font-weight: 600;
+    color: var(--text, #e0e0e0);
+    font-size: 14px;
+    letter-spacing: 0.01em;
+}
+
+.ai-provider__ok {
+    color: #4caf50;
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+.ai-provider__warn {
+    color: #ff9800;
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+.ai-provider__row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+}
+
+.ai-provider__select {
+    flex: 1;
+    min-width: 0;
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--text, #e0e0e0);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 7px 12px;
+    font-size: 13px;
+    line-height: 1.5;
+    transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.ai-provider__select:hover {
+    border-color: var(--line-strong);
+    background: rgba(255, 255, 255, 0.07);
+}
+
+.ai-provider__select:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.15);
+}
+
+.ai-provider__select option {
+    background: var(--bg-soft, #1a1a2e);
+    color: var(--text, #e0e0e0);
+}
+
+.ai-provider__apply {
+    flex-shrink: 0;
+    background: var(--accent, #38bdf8);
+    color: #0f172a;
+    border: 1px solid var(--accent);
+    border-radius: 8px;
+    padding: 7px 16px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s ease, transform 0.12s ease;
+}
+
+.ai-provider__apply:hover:not(:disabled) {
+    background: var(--accent-hover, #7dd3fc);
+    transform: scale(1.02);
+}
+
+.ai-provider__apply:active:not(:disabled) {
+    transform: scale(0.98);
+}
+
+.ai-provider__apply:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.ai-provider__notice {
+    margin: 10px 0 0;
+    color: #4caf50;
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.ai-provider__error {
+    margin: 10px 0 0;
+    color: #f87171;
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.ai-provider__muted {
+    color: var(--muted, #9aa6b2);
+    font-size: 13px;
+    margin: 0;
+}
+
+/* ─── Responsive ─── */
+@media (max-width: 600px) {
+    .ai-provider__row {
+        flex-direction: column;
+    }
+
+    .ai-provider__select {
+        width: 100%;
+    }
+
+    .ai-provider__apply {
+        width: 100%;
+        text-align: center;
+    }
+}

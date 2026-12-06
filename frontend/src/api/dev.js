@@ -125,3 +125,22 @@ export function runGeoResearch(payload) {
         body: JSON.stringify(payload),
     });
 }
+
+
+// ── BEV × OSM ───────────────────────────────────────────
+
+export function fetchGeoMatch(jobId) {
+    return request(`/jobs/${jobId}/geo-match`);
+}
+
+
+export function runGeoMatch(jobId) {
+    return request(`/jobs/${jobId}/geo-match`, {
+        method: "POST",
+    });
+}
+
+
+export function geoMatchSketchUrl(jobId, stamp = Date.now()) {
+    return `/api/jobs/${jobId}/geo-match/sketch.png?t=${stamp}`;
+}

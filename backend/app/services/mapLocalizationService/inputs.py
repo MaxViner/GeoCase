@@ -213,6 +213,27 @@ def collect_inputs(
     values["zone_area_km2"] = zone.get("zone_area_km2")
     origins["zone"] = ["location_evidence"]
 
+    # 4.4 (TZ_ZONE_CHANNELS): вода как геометрия места. Улика уже
+    # посчитана визуальным каналом; здесь только перенос диапазона
+    # ширины и признака параллельной тропинки. Без воды — пусто.
+    hydro = _hydro_clue(evidence, visual, stages)
+    values["hydro_clue"] = hydro
+    values["river_width_m"] = (
+        (hydro.get("details") or {}).get("river_width_m")
+        if hydro
+        else None
+    )
+    values["river_parallel_path"] = bool(
+        (hydro.get("details") or {}).get("parallel_path")
+    ) if hydro else False
+    origins["hydro_clue"] = ["visual_analysis", "location_evidence"]
+
+    # Раздел 6 (TZ 6.3/6.4/6.10): сигналы для сетевых фильтров кандидатов.
+    # Значения из уже посчитанных улик (без сети и без новых выводов
+    # сверх чистого infer_road_class); движок применит фильтры только
+    # при use_network. В FIELD_META их нет: это не поля формы.
+    values.update(_section6_signals(evidence, visual))
+
     notes = _degradation_notes(stages, evidence)
 
     # Ручные правки перекрывают автозаполнение.
@@ -236,6 +257,107 @@ def collect_inputs(
         "origins": origins,
         "fields": _field_payload(values, sources, origins),
         "notes": notes,
+    }
+
+
+def _hydro_clue(
+    evidence: list,
+    visual: dict,
+    stages: dict,
+) -> dict | None:
+    """Улика «река + ширина + параллельная тропинка».
+
+    Сначала берём готовую улику из location_evidence, иначе собираем
+    её из визуального результата тем же модулем, что и слабые улики.
+    """
+
+    for item in evidence or []:
+        if not isinstance(item, dict):
+            continue
+
+        details = item.get("details") or {}
+
+        if item.get("kind") == "water" and details.get("origin") == "hydro":
+            return item
+
+    try:
+        from app.services.visualAnalysisService.weakClues.hydro import (
+            build_hydro_clue,
+        )
+    except ImportError:
+        return None
+
+    duration = float(
+        (
+            ((stages or {}).get("prepare") or {}).get("result") or {}
+        ).get("duration")
+        or 0.0
+    )
+
+    return build_hydro_clue(visual or {}, duration)
+
+
+def _section6_signals(evidence: list, visual: dict) -> dict:
+    """Сигналы для сетевых фильтров кандидатов (TZ 6.3/6.4/6.10).
+
+    Только извлечение уже посчитанного: road_noise → класс дороги,
+    метка «bridge» → виден ли мост, улика солнца → азимут тени.
+    ``infer_road_class`` чистый и сетевого запроса не делает.
+    """
+
+    from app.services.geoInspectorService import roads
+
+    evidence = evidence if isinstance(evidence, list) else []
+    visual = visual if isinstance(visual, dict) else {}
+
+    labels: list[str] = []
+    bridge_visible = False
+
+    for item in visual.get("unique_geo_clues") or []:
+        if not isinstance(item, dict):
+            continue
+
+        label = str(item.get("label") or "")
+
+        if label:
+            labels.append(label)
+
+        if str(item.get("type") or "") == "bridge":
+            bridge_visible = True
+
+    noise_class = None
+    shadow = None
+
+    for ev in evidence:
+        if not isinstance(ev, dict):
+            continue
+
+        kind = ev.get("kind")
+        details = ev.get("details") or {}
+
+        if kind == "road_noise" and noise_class is None:
+            noise_class = details.get("road_class")
+        elif kind == "sun" and shadow is None:
+            shadow = details.get("shadow_azimuth_deg")
+
+    frames = visual.get("frames") or []
+    sand_values = [
+        float((frame.get("metrics") or {}).get("sand") or 0.0)
+        for frame in frames
+        if isinstance(frame, dict)
+    ]
+    avg_sand = (sum(sand_values) / len(sand_values)) if sand_values else 0.0
+
+    features = roads.features_from_signals(
+        labels,
+        noise_class=noise_class,
+        metrics={"sand": avg_sand},
+    )
+
+    return {
+        "road_class_inferred": roads.infer_road_class(features) if features else None,
+        "bridge_visible": bridge_visible,
+        "shadow_azimuth_deg": shadow,
     }
 
 

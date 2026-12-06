@@ -24,8 +24,11 @@ from app.utils.observations import observation
 
 ROAD_SEMANTIC_LABELS = {"road", "path", "bridge"}
 SEMANTIC_ROAD_MIN_PERCENT = 1.0
-EPISODE_MAX_GAP = 5.0
+EPISODE_MAX_GAP = 1.5
 EPISODE_MAX_DURATION = 30.0
+EPISODE_MIN_FRAMES = 3
+EPISODE_MIN_SECONDS = 2.0
+EPISODE_MIN_PATH_MASK = 5.0
 BEND_LABELS = {
     "left": "поворот влево",
     "right": "поворот вправо",
@@ -960,7 +963,7 @@ def _build_episodes(
         else []
     )
 
-    max_gap = min(EPISODE_MAX_GAP, max(0.4, 2.5 * sample_step))
+    max_gap = min(EPISODE_MAX_GAP, max(0.4, 1.5 * sample_step))
     groups = []
 
     for detection in detections:
@@ -997,6 +1000,9 @@ def _build_episodes(
             if support >= 2 and support / len(group) >= 0.6
             else "uncertain"
         )
+
+        if not _episode_qualifies(group, classification):
+            continue
 
         references = {0, len(group) - 1}
         references.add(max(range(len(group)), key=lambda i: (
@@ -1059,6 +1065,55 @@ def _build_episodes(
         offset += len(group)
 
     return episodes
+
+
+def _episode_qualifies(
+    group: list[dict],
+    classification: str,
+) -> bool:
+    """Эпизод публикуется только при последовательности и маске.
+
+    B5: одиночные ``uncertain`` — шум, а не дорога. Нужны либо
+    подтверждённая маска path/road ≥5%, либо прямая устойчивая
+    геометрия на нескольких кадрах подряд.
+    """
+
+    if classification == "uncertain":
+        return False
+
+    span = group[-1]["timestamp"] - group[0]["timestamp"]
+    semantic = [
+        float(item["geometry"].get("semantic_road_percent"))
+        for item in group
+        if item["geometry"].get("semantic_road_percent") is not None
+    ]
+    max_semantic = max(semantic) if semantic else None
+    has_segformer = any(
+        item["geometry"].get("evidence_source") == "segformer"
+        for item in group
+    )
+    max_confidence = max(
+        float(item["geometry"].get("confidence") or 0.0)
+        for item in group
+    )
+
+    if (
+        max_semantic is not None
+        and max_semantic < EPISODE_MIN_PATH_MASK
+    ):
+        return False
+
+    if has_segformer:
+        return True
+
+    # Без семантической маски доверяем только прямой дороге с
+    # несколькими последовательными кадрами.
+    return (
+        classification == "straight"
+        and max_confidence >= 0.5
+        and len(group) >= EPISODE_MIN_FRAMES
+        and span >= EPISODE_MIN_SECONDS
+    )
 
 
 def _most_common(values) -> str | None:

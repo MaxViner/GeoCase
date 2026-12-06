@@ -7,7 +7,7 @@ default'ы, диапазоны, зависимости и подписи отс�
 
 from fastapi import APIRouter
 
-from app.parameters import schema
+from app.core.parameters import schema
 
 
 router = APIRouter(prefix="/api/options")

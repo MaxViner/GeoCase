@@ -1,0 +1,13 @@
+Задание: ef6a09b52e234759843fa5dbab41f8b8
+Стадии: map_localization
+[map_localization] старт (run_id=recompute_map_localization_1796463948)
+  map_localization: 5% Заполняю поля поиска из результатов этапов
+  map_localization: 25% Строю априорные полосы и рамку поиска
+  map_localization: 40% Геокодирую топонимы и км-столбы
+  map_localization: 70% Сужаю область поиска
+  map_localization: 85% Сохраняю карту поиска
+  map_localization: 100% Координат недостаточно для точки: область поиска ?32.631 км по большей стороне (0 км?), основание — априорные признаки, уверенность низкая.
+[map_localization] готово за 65.3 с
+
+Записано: D:\teamwok\video-service\backend\data\ef6a09b52e234759843fa5dbab41f8b8\job_fixed.json
+EXIT:0

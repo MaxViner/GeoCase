@@ -197,16 +197,20 @@ SMALL_LANDMARK_LABELS = {"signboard", "tower", "pole", "bridge"}
 def extract_segments(
     frames: list[dict],
     progress,
+    mask_dir: Path | None = None,
 ) -> dict:
     """Разметить кадры и вернуть объекты по каждому кадру.
 
     Сначала пробует SegFormer, затем эвристики. Возвращает словарь
     с полями frames (timestamp, artifact, objects), method, model,
     errors, error_count и note.
+
+    mask_dir — папка для пиксельных масок (BEV geo_match). Если её
+    нет, стадия работает как раньше: только bbox-объекты.
     """
 
     try:
-        result = _extract_with_model(frames, progress)
+        result = _extract_with_model(frames, progress, mask_dir)
         result.setdefault("method", "segformer")
         return result
 
@@ -300,6 +304,10 @@ def unique_objects_from_frames(
                 "mean_confidence": 0.0,
                 "best_frame": None,
                 "best_timestamp": None,
+                "best_bbox": None,
+                "best_confidence": None,
+                "best_polygon": None,
+                "best_image_size": None,
                 "timestamps": [],
                 "_confidence_sum": 0.0,
             })
@@ -315,6 +323,14 @@ def unique_objects_from_frames(
                 entry["max_area_percent"] = area
                 entry["best_frame"] = artifact
                 entry["best_timestamp"] = timestamp
+                entry["best_bbox"] = item.get("bbox")
+                entry["best_confidence"] = confidence
+                entry["best_polygon"] = item.get("polygon")
+                entry["best_image_size"] = (
+                    item.get("image_size")
+                    or frame.get("size")
+                    or frame.get("geo_clue_image_size")
+                )
 
     result = []
 
@@ -351,6 +367,7 @@ def unique_objects_from_frames(
 def _extract_with_model(
     frames: list[dict],
     progress,
+    mask_dir: Path | None = None,
 ) -> dict:
     """Разметить кадры SegFormer, если модель доступна."""
 
@@ -371,16 +388,15 @@ def _extract_with_model(
         SCENE_MODEL,
     ).eval()
 
-    device = (
-        "cuda"
-        if torch.cuda.is_available()
-        else "cpu"
-    )
+    from app.utils.device import torch_device
+
+    device = torch_device()
 
     model = model.to(device)
 
     saved_frames = []
     errors = []
+    masks_saved = 0
 
     try:
         for index, frame in enumerate(frames):
@@ -415,6 +431,15 @@ def _extract_with_model(
                     probabilities,
                     model.config.id2label,
                 )
+
+                # ── Сохранение пиксельных масок для BEV geo_match ──
+                if mask_dir is not None:
+                    _save_pixel_masks(
+                        segmentation,
+                        model.config.id2label,
+                        frame["artifact"],
+                        mask_dir,
+                    )
 
                 saved_frames.append({
                     "timestamp": frame["timestamp"],
@@ -677,3 +702,43 @@ def _objects_from_descriptors(
     objects.sort(key=lambda entry: -entry["area_percent"])
 
     return objects[:6]
+
+
+def _save_pixel_masks(
+    segmentation,
+    id2label: dict,
+    artifact: str,
+    mask_dir: Path,
+) -> int:
+    """Сохранить бинарные маски классов для BEV geo_match.
+
+    Маски пишутся в runs/<run_id>/masks/ в уменьшенном разрешении
+    (длинная сторона ≤ 320 px): для проекции в метры этого хватает,
+    а диск не забывается. geo_match читает их как основной источник
+    геометрии; без них он уходит в Hough/bbox fallback.
+    """
+
+    from app.services.geoMatchService.masks import MASK_LABELS, save_mask
+
+    saved = 0
+
+    for label_id in np.unique(segmentation):
+        label = str(id2label.get(int(label_id), ""))
+        kind = MASK_LABELS.get(label)
+
+        if not kind:
+            continue
+
+        mask = (segmentation == int(label_id)).astype(np.uint8)
+
+        # Пустая или точечная маска в BEV ничего не даёт.
+        if int(mask.sum()) < 64:
+            continue
+
+        try:
+            save_mask(mask_dir, artifact, kind, mask)
+            saved += 1
+        except Exception:  # noqa: BLE001 — маска не критична для стадии
+            continue
+
+    return saved

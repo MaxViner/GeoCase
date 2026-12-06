@@ -8,6 +8,7 @@ export default function InspectionShell({
     onError,
     onRetry,
     onReview,
+    onRefresh,
 }) {
     return (
         <div className="inspection-shell">
@@ -29,6 +30,7 @@ export default function InspectionShell({
                     onError={onError}
                     onRetry={onRetry}
                     onReview={onReview}
+                    onRefresh={onRefresh}
                 />
             </div>
         </div>

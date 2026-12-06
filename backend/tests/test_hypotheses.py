@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import pytest
 
-from app.services.evidence.contract import (
+from app.core.engine.conclusions.evidence.contract import (
     build_context,
     enrich_evidence,
 )
-from app.services.geoInspectService.geo import summarize
+from app.services.geoInspectorService.geo import summarize
 from app.core.engine import engine
-from app.services.reportingService.conclusions import conclusions
+from app.core.engine.conclusions import conclusions
 
 
 def _km_post(cluster_id="c3", start=0.0, end=0.0):

@@ -663,18 +663,18 @@ html {
   overflow-x: auto;
   overscroll-behavior-x: contain;
   padding: .55rem;
-  border: 1px solid rgba(130, 150, 185, .28);
+  border: 1px solid var(--line-strong);
   border-radius: 999px;
-  background: rgba(10, 14, 22, .9);
+  background: rgba(14, 16, 19, .9);
   backdrop-filter: blur(16px);
-  box-shadow: 0 10px 34px rgba(0, 0, 0, .35);
+  box-shadow: var(--shadow-md);
 }
 
 .footer-nav__item {
   flex: 0 0 auto;
-  border: 1px solid rgba(130, 150, 185, .2);
+  border: 1px solid var(--line);
   background: rgba(255, 255, 255, .035);
-  color: inherit;
+  color: var(--text-secondary);
   border-radius: 999px;
   padding: .5rem .78rem;
   font-size: .86rem;
@@ -683,21 +683,22 @@ html {
 
 .footer-nav__item:hover,
 .footer-nav__item.is-active {
-  border-color: rgba(90, 125, 255, .65);
-  background: rgba(90, 125, 255, .2);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--text);
 }
 
 .footer-nav__item--top {
   margin-left: auto;
-  border-color: rgba(255, 138, 61, .45);
-  background: rgba(255, 138, 61, .14);
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
   color: var(--text);
   font-weight: 600;
 }
 
 .footer-nav__item--top:hover {
-  border-color: rgba(255, 138, 61, .75);
-  background: rgba(255, 138, 61, .24);
+  border-color: var(--accent);
+  background: rgba(255, 181, 61, .26);
 }
 
 .clue-panel .muted {

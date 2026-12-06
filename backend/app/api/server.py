@@ -22,11 +22,13 @@ from app.core.jobs import (
 from app.api.endpoints import (
     ai_router,
     artifact_router,
+    geo_match_router,
     geo_research_router,
     ghost_map_router,
     health_router,
     job_router,
     koda_flow_router,
+    location_prompt_router,
     map_search_router,
     observation_router,
     odometry_lab_router,
@@ -156,6 +158,7 @@ appServer.include_router(artifact_router)
 appServer.include_router(observation_router)
 appServer.include_router(report_router)
 appServer.include_router(koda_flow_router)
+appServer.include_router(location_prompt_router)
 appServer.include_router(ai_router)
 appServer.include_router(geo_research_router)
 appServer.include_router(map_search_router)

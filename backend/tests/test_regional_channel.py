@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from app.core.zone.resolver import build_zones, resolve
 from app.core.zone.schema import zone_from_evidence
-from app.services.geoInspectService.geo import extract_text_evidence
-from app.services.geoInspectService.regional import (
+from app.services.geoInspectorService.geo import extract_text_evidence
+from app.services.geoInspectorService.regional import (
     MIN_OCR_CONFIDENCE,
     marker_zone,
     parse_regional_markers,

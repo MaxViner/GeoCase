@@ -2,8 +2,8 @@
     align-self: flex-start;
     padding: 4px 10px;
     border-radius: 999px;
-    background: rgba(74, 144, 226, 0.12);
-    color: #2b5c91;
+    background: rgba(255, 181, 61, 0.15);
+    color: var(--accent);
     font-size: 12px;
     font-weight: 600;
 }
@@ -19,8 +19,8 @@
     margin: 0;
     padding: 16px;
     border-radius: 12px;
-    background: #f6f8fb;
-    border: 1px solid #e2e8f0;
+    background: var(--bg-soft);
+    border: 1px solid var(--line);
     white-space: pre-wrap;
     word-break: break-word;
     font-family: "Consolas", "Menlo", monospace;
@@ -28,13 +28,145 @@
     line-height: 1.55;
     max-height: 520px;
     overflow: auto;
+    color: var(--text);
 }
 
 .location-prompt-panel__note {
     margin-top: 10px;
     font-size: 13px;
+    color: var(--muted);
+}
+
+/* Заголовок блока промпта: бейдж «вручную» слева, кнопки справа. */
+.location-prompt-panel__prompt-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 14px;
+}
+
+.location-prompt-panel__edit-actions {
+    display: flex;
+    gap: 8px;
+}
+
+.location-prompt-panel__edited-badge {
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    border: 1px solid var(--accent-border);
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 600;
+}
+
+/* Поле ручного редактирования: тот же вид, что у блока промпта,
+   но редактируемое и без моноширинного шрифта. */
+.location-prompt-panel__textarea {
+    width: 100%;
+    min-height: 320px;
+    max-height: none;
+    margin-top: 10px;
+    resize: vertical;
+    outline: none;
+    font-family: inherit;
+    font-size: 14px;
+    line-height: 1.6;
+    color: var(--text);
+    caret-color: var(--accent);
+}
+
+.location-prompt-panel__textarea:focus {
+    border-color: var(--accent-border);
+    box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.location-prompt-panel__hypotheses {
+    margin-top: 16px;
+}
+
+.location-prompt-panel__hypotheses h3 {
+    margin: 0 0 10px;
+    font-size: 15px;
+    color: var(--text);
+}
+
+.location-prompt-panel__hypotheses ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 10px;
+}
+
+.location-prompt-panel__hypothesis {
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--bg-soft);
+    display: grid;
+    gap: 4px;
+    color: var(--text);
+}
+
+.location-prompt-panel__hypothesis p {
+    margin: 0;
+    font-size: 13px;
+}
+
+.location-prompt-panel__hypothesis strong {
+    color: var(--text);
+}
+
+.location-prompt-panel__hypothesis-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 8px;
+}
+
+.location-prompt-panel__conf {
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(255, 181, 61, 0.12);
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 600;
 }
 
 .location-prompt-panel__error {
-    color: #b42318;
+    color: var(--danger);
+}
+
+.location-prompt-panel__queries {
+    margin-top: 12px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.location-prompt-panel__queries a {
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: var(--bg-soft);
+    font-size: 12px;
+    text-decoration: none;
+    color: var(--accent);
+}
+
+.location-prompt-panel__queries a:hover {
+    border-color: var(--accent);
+}
+
+.location-prompt-panel__details {
+    margin-top: 12px;
+    font-size: 13px;
+    color: var(--text);
+}
+
+.location-prompt-panel__details summary {
+    cursor: pointer;
+    color: var(--danger);
 }

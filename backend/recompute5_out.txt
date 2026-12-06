@@ -1,0 +1,122 @@
+Using a slow image processor as `use_fast` is unset and a slow processor was saved with this model. `use_fast=True` will be the default behavior in v4.52, even if the model was saved with a slow processor. This will result in minor differences in outputs. You'll still be able to use a slow processor with `use_fast=False`.
+D:\teamwok\video-service\backend\.venv\Lib\site-packages\transformers\image_processing_base.py:417: UserWarning: The following named arguments are not valid for `SegformerImageProcessor.__init__` and were ignored: 'reduce_labels'
+  image_processor = cls(**image_processor_dict)
+[ WARN:0@2981.931] global net_impl_backend.cpp:345 cv::dnn::dnn5_v20260605::Net::Impl::setPreferableTarget Targets are not supported by the new graph engine for now
+Задание: ef6a09b52e234759843fa5dbab41f8b8
+Стадии: visual_analysis, location_evidence, summary, map_localization
+[visual_analysis] старт (run_id=recompute_visual_analysis_1796460775)
+  visual_analysis: 0% Скрининг видео: низкий FPS и уменьшенное разрешение
+  visual_analysis: 2% Скрининг: просмотрено 191 кадров
+  visual_analysis: 2% Извлекаю отобранные кадры: 1 из 16
+  visual_analysis: 2% Извлекаю отобранные кадры: 2 из 16
+  visual_analysis: 2% Извлекаю отобранные кадры: 3 из 16
+  visual_analysis: 3% Извлекаю отобранные кадры: 4 из 16
+  visual_analysis: 3% Извлекаю отобранные кадры: 5 из 16
+  visual_analysis: 3% Извлекаю отобранные кадры: 6 из 16
+  visual_analysis: 3% Извлекаю отобранные кадры: 7 из 16
+  visual_analysis: 3% Извлекаю отобранные кадры: 8 из 16
+  visual_analysis: 3% Извлекаю отобранные кадры: 9 из 16
+  visual_analysis: 4% Извлекаю отобранные кадры: 10 из 16
+  visual_analysis: 4% Извлекаю отобранные кадры: 11 из 16
+  visual_analysis: 4% Извлекаю отобранные кадры: 12 из 16
+  visual_analysis: 4% Извлекаю отобранные кадры: 13 из 16
+  visual_analysis: 4% Извлекаю отобранные кадры: 14 из 16
+  visual_analysis: 4% Извлекаю отобранные кадры: 15 из 16
+  visual_analysis: 5% Извлекаю отобранные кадры: 16 из 16
+  visual_analysis: 5% Отбор кадров завершён
+  visual_analysis: 5% Отобрано кадров: 16
+  visual_analysis: 5% Визуальные метрики: кадр 1 из 16
+  visual_analysis: 6% Визуальные метрики: кадр 2 из 16
+  visual_analysis: 7% Визуальные метрики: кадр 3 из 16
+  visual_analysis: 8% Визуальные метрики: кадр 4 из 16
+  visual_analysis: 9% Визуальные метрики: кадр 5 из 16
+  visual_analysis: 9% Визуальные метрики: кадр 6 из 16
+  visual_analysis: 10% Визуальные метрики: кадр 7 из 16
+  visual_analysis: 11% Визуальные метрики: кадр 8 из 16
+  visual_analysis: 12% Визуальные метрики: кадр 9 из 16
+  visual_analysis: 13% Визуальные метрики: кадр 10 из 16
+  visual_analysis: 14% Визуальные метрики: кадр 11 из 16
+  visual_analysis: 15% Визуальные метрики: кадр 12 из 16
+  visual_analysis: 16% Визуальные метрики: кадр 13 из 16
+  visual_analysis: 17% Визуальные метрики: кадр 14 из 16
+  visual_analysis: 17% Визуальные метрики: кадр 15 из 16
+  visual_analysis: 18% Визуальные метрики: кадр 16 из 16
+  visual_analysis: 19% Гео-улики: кадр 1/16
+  visual_analysis: 22% Гео-улики: кадр 2/16
+  visual_analysis: 25% Гео-улики: кадр 3/16
+  visual_analysis: 27% Гео-улики: кадр 4/16
+  visual_analysis: 30% Гео-улики: кадр 5/16
+  visual_analysis: 33% Гео-улики: кадр 6/16
+  visual_analysis: 35% Гео-улики: кадр 7/16
+  visual_analysis: 38% Гео-улики: кадр 8/16
+  visual_analysis: 41% Гео-улики: кадр 9/16
+  visual_analysis: 43% Гео-улики: кадр 10/16
+  visual_analysis: 46% Гео-улики: кадр 11/16
+  visual_analysis: 49% Гео-улики: кадр 12/16
+  visual_analysis: 51% Гео-улики: кадр 13/16
+  visual_analysis: 54% Гео-улики: кадр 14/16
+  visual_analysis: 57% Гео-улики: кадр 15/16
+  visual_analysis: 59% Гео-улики: кадр 16/16
+  visual_analysis: 62% Гео-улики: анализ кадров завершён
+  visual_analysis: 72% Загружаю модель объектов и признаков места
+  visual_analysis: 72% Анализ объектов: кадр 1/16
+  visual_analysis: 73% Анализ объектов: кадр 2/16
+  visual_analysis: 74% Анализ объектов: кадр 3/16
+  visual_analysis: 75% Анализ объектов: кадр 4/16
+  visual_analysis: 76% Анализ объектов: кадр 5/16
+  visual_analysis: 77% Анализ объектов: кадр 6/16
+  visual_analysis: 79% Анализ объектов: кадр 7/16
+  visual_analysis: 80% Анализ объектов: кадр 8/16
+  visual_analysis: 81% Анализ объектов: кадр 9/16
+  visual_analysis: 82% Анализ объектов: кадр 10/16
+  visual_analysis: 83% Анализ объектов: кадр 11/16
+  visual_analysis: 85% Анализ объектов: кадр 12/16
+  visual_analysis: 86% Анализ объектов: кадр 13/16
+  visual_analysis: 87% Анализ объектов: кадр 14/16
+  visual_analysis: 88% Анализ объектов: кадр 15/16
+  visual_analysis: 89% Анализ объектов: кадр 16/16
+  visual_analysis: 90% Анализ объектов завершён
+  visual_analysis: 90% Поиск лиц: кадр 1 из 16
+  visual_analysis: 91% Поиск лиц: кадр 2 из 16
+  visual_analysis: 91% Поиск лиц: кадр 3 из 16
+  visual_analysis: 91% Поиск лиц: кадр 4 из 16
+  visual_analysis: 92% Поиск лиц: кадр 5 из 16
+  visual_analysis: 92% Поиск лиц: кадр 6 из 16
+  visual_analysis: 92% Поиск лиц: кадр 7 из 16
+  visual_analysis: 93% Поиск лиц: кадр 8 из 16
+  visual_analysis: 93% Поиск лиц: кадр 9 из 16
+  visual_analysis: 93% Поиск лиц: кадр 10 из 16
+  visual_analysis: 93% Поиск лиц: кадр 11 из 16
+  visual_analysis: 94% Поиск лиц: кадр 12 из 16
+  visual_analysis: 94% Поиск лиц: кадр 13 из 16
+  visual_analysis: 94% Поиск лиц: кадр 14 из 16
+  visual_analysis: 95% Поиск лиц: кадр 15 из 16
+  visual_analysis: 95% Поиск лиц: кадр 16 из 16
+  visual_analysis: 95% Фенология и стек повторяющихся объектов
+  visual_analysis: 100% Визуальный анализ завершён
+[visual_analysis] готово за 2987.2 с
+[location_evidence] старт (run_id=recompute_location_evidence_1796463763)
+  location_evidence: 0% Собираю текстовые географические признаки
+  location_evidence: 0% Разбираю текст и метаданные: 1/2
+  location_evidence: 40% Добавляю GPS и сведения об устройстве
+  location_evidence: 55% Добавляю визуальный и звуковой профиль
+  location_evidence: 65% Добавляю слабые улики: фенология, птицы, столбы
+  location_evidence: 75% Формирую локационное досье
+  location_evidence: 100% Локационное досье готово
+[location_evidence] готово за 0.9 с
+[summary] старт (run_id=recompute_summary_1796463764)
+  summary: 0% Читаю расшифровку и надписи
+  summary: 40% Выделяю темы и ключевые слова
+  summary: 65% Отбираю тезисы и выводы
+  summary: 85% Собираю краткий обзор
+  summary: 100% Конспект готов
+[summary] готово за 0.0 с
+[map_localization] старт (run_id=recompute_map_localization_1796463764)
+  map_localization: 5% Заполняю поля поиска из результатов этапов
+  map_localization: 25% Строю априорные полосы и рамку поиска
+  map_localization: 40% Геокодирую топонимы и км-столбы
+  map_localization: 70% Сужаю область поиска
+  map_localization: 85% Сохраняю карту поиска
+[map_localization] ошибка: 'charmap' codec can't encode character '\u2248' in position 74: character maps to <undefined>
+
+Записано: D:\teamwok\video-service\backend\data\ef6a09b52e234759843fa5dbab41f8b8\job_fixed.json

@@ -17,7 +17,7 @@ from pathlib import Path
 from threading import RLock
 
 from app.config import DATA_DIR, STAGE_WEIGHTS
-from app.parameters import BY_STAGE
+from app.core.parameters import BY_STAGE
 from app.storage import StorageService
 from app.utils.errors import JobError, JobNotFound
 

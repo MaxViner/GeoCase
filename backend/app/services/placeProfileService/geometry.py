@@ -19,7 +19,7 @@ from typing import Callable
 import cv2
 import numpy as np
 
-from app.services import text_sources
+from app.services.visualAnalysisService import text_sources
 
 from app.utils.observations import observation
 from app.utils.timecodes import numeric_time

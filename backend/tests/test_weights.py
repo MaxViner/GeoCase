@@ -19,6 +19,7 @@ TARGET_STAGES = (
     "location_prompt",
     "map_localization",
     "map_area",
+    "geo_match",
 )
 
 
@@ -29,14 +30,15 @@ TARGET_WEIGHTS = {
     "speech": 9.0,
     "audio_structure": 3.0,
     "structure": 3.0,
-    "visual_analysis": 29.0,
-    "place_profile": 17.0,
+    "visual_analysis": 27.0,
+    "place_profile": 16.0,
     "location_evidence": 8.0,
     "summary": 4.0,
     "video_structure": 3.0,
-    "location_prompt": 9.0,
+    "location_prompt": 8.0,
     "map_localization": 3.0,
     "map_area": 1.0,
+    "geo_match": 4.0,
 }
 
 

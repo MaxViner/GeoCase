@@ -1,0 +1,210 @@
+Задание: 7f32c8426951421a8a23ae7fa65b3036
+Стадии: place_profile, location_evidence, summary, map_localization
+[place_profile] старт (run_id=recompute_place_profile_1796469386)
+  place_profile: 0% Анализ дороги: кадр 1/83
+  place_profile: 1% Анализ дороги: кадр 2/83
+  place_profile: 1% Анализ дороги: кадр 3/83
+  place_profile: 1% Анализ дороги: кадр 4/83
+  place_profile: 2% Анализ дороги: кадр 5/83
+  place_profile: 2% Анализ дороги: кадр 6/83
+  place_profile: 3% Анализ дороги: кадр 7/83
+  place_profile: 3% Анализ дороги: кадр 8/83
+  place_profile: 3% Анализ дороги: кадр 9/83
+  place_profile: 4% Анализ дороги: кадр 10/83
+  place_profile: 4% Анализ дороги: кадр 11/83
+  place_profile: 4% Анализ дороги: кадр 12/83
+  place_profile: 5% Анализ дороги: кадр 13/83
+  place_profile: 5% Анализ дороги: кадр 14/83
+  place_profile: 5% Анализ дороги: кадр 15/83
+  place_profile: 6% Анализ дороги: кадр 16/83
+  place_profile: 6% Анализ дороги: кадр 17/83
+  place_profile: 6% Анализ дороги: кадр 18/83
+  place_profile: 7% Анализ дороги: кадр 19/83
+  place_profile: 7% Анализ дороги: кадр 20/83
+  place_profile: 8% Анализ дороги: кадр 21/83
+  place_profile: 8% Анализ дороги: кадр 22/83
+  place_profile: 8% Анализ дороги: кадр 23/83
+  place_profile: 9% Анализ дороги: кадр 24/83
+  place_profile: 9% Анализ дороги: кадр 25/83
+  place_profile: 9% Анализ дороги: кадр 26/83
+  place_profile: 10% Анализ дороги: кадр 27/83
+  place_profile: 10% Анализ дороги: кадр 28/83
+  place_profile: 10% Анализ дороги: кадр 29/83
+  place_profile: 11% Анализ дороги: кадр 30/83
+  place_profile: 11% Анализ дороги: кадр 31/83
+  place_profile: 11% Анализ дороги: кадр 32/83
+  place_profile: 12% Анализ дороги: кадр 33/83
+  place_profile: 12% Анализ дороги: кадр 34/83
+  place_profile: 13% Анализ дороги: кадр 35/83
+  place_profile: 13% Анализ дороги: кадр 36/83
+  place_profile: 13% Анализ дороги: кадр 37/83
+  place_profile: 14% Анализ дороги: кадр 38/83
+  place_profile: 14% Анализ дороги: кадр 39/83
+  place_profile: 14% Анализ дороги: кадр 40/83
+  place_profile: 15% Анализ дороги: кадр 41/83
+  place_profile: 15% Анализ дороги: кадр 42/83
+  place_profile: 15% Анализ дороги: кадр 43/83
+  place_profile: 16% Анализ дороги: кадр 44/83
+  place_profile: 16% Анализ дороги: кадр 45/83
+  place_profile: 16% Анализ дороги: кадр 46/83
+  place_profile: 17% Анализ дороги: кадр 47/83
+  place_profile: 17% Анализ дороги: кадр 48/83
+  place_profile: 18% Анализ дороги: кадр 49/83
+  place_profile: 18% Анализ дороги: кадр 50/83
+  place_profile: 18% Анализ дороги: кадр 51/83
+  place_profile: 19% Анализ дороги: кадр 52/83
+  place_profile: 19% Анализ дороги: кадр 53/83
+  place_profile: 19% Анализ дороги: кадр 54/83
+  place_profile: 20% Анализ дороги: кадр 55/83
+  place_profile: 20% Анализ дороги: кадр 56/83
+  place_profile: 20% Анализ дороги: кадр 57/83
+  place_profile: 21% Анализ дороги: кадр 58/83
+  place_profile: 21% Анализ дороги: кадр 59/83
+  place_profile: 21% Анализ дороги: кадр 60/83
+  place_profile: 22% Анализ дороги: кадр 61/83
+  place_profile: 22% Анализ дороги: кадр 62/83
+  place_profile: 23% Анализ дороги: кадр 63/83
+  place_profile: 23% Анализ дороги: кадр 64/83
+  place_profile: 23% Анализ дороги: кадр 65/83
+  place_profile: 24% Анализ дороги: кадр 66/83
+  place_profile: 24% Анализ дороги: кадр 67/83
+  place_profile: 24% Анализ дороги: кадр 68/83
+  place_profile: 25% Анализ дороги: кадр 69/83
+  place_profile: 25% Анализ дороги: кадр 70/83
+  place_profile: 25% Анализ дороги: кадр 71/83
+  place_profile: 26% Анализ дороги: кадр 72/83
+  place_profile: 26% Анализ дороги: кадр 73/83
+  place_profile: 26% Анализ дороги: кадр 74/83
+  place_profile: 27% Анализ дороги: кадр 75/83
+  place_profile: 27% Анализ дороги: кадр 76/83
+  place_profile: 28% Анализ дороги: кадр 77/83
+  place_profile: 28% Анализ дороги: кадр 78/83
+  place_profile: 28% Анализ дороги: кадр 79/83
+  place_profile: 29% Анализ дороги: кадр 80/83
+  place_profile: 29% Анализ дороги: кадр 81/83
+  place_profile: 29% Анализ дороги: кадр 82/83
+  place_profile: 30% Анализ дороги: кадр 83/83
+  place_profile: 30% Анализ геометрии дороги завершён
+  place_profile: 30% Геометрия кадров: 1 из 83
+  place_profile: 32% Геометрия кадров: 11 из 83
+  place_profile: 35% Геометрия кадров: 21 из 83
+  place_profile: 37% Геометрия кадров: 31 из 83
+  place_profile: 39% Геометрия кадров: 41 из 83
+  place_profile: 41% Геометрия кадров: 51 из 83
+  place_profile: 44% Геометрия кадров: 61 из 83
+  place_profile: 46% Геометрия кадров: 71 из 83
+  place_profile: 48% Геометрия кадров: 81 из 83
+  place_profile: 50% Ориентиры и геометрия готовы
+  place_profile: 50% Одометрия: пара 1/82
+  place_profile: 50% Одометрия: пара 2/82
+  place_profile: 51% Одометрия: пара 3/82
+  place_profile: 51% Одометрия: пара 4/82
+  place_profile: 51% Одометрия: пара 5/82
+  place_profile: 52% Одометрия: пара 6/82
+  place_profile: 52% Одометрия: пара 7/82
+  place_profile: 53% Одометрия: пара 8/82
+  place_profile: 53% Одометрия: пара 9/82
+  place_profile: 53% Одометрия: пара 10/82
+  place_profile: 54% Одометрия: пара 11/82
+  place_profile: 54% Одометрия: пара 12/82
+  place_profile: 54% Одометрия: пара 13/82
+  place_profile: 55% Одометрия: пара 14/82
+  place_profile: 55% Одометрия: пара 15/82
+  place_profile: 55% Одометрия: пара 16/82
+  place_profile: 56% Одометрия: пара 17/82
+  place_profile: 56% Одометрия: пара 18/82
+  place_profile: 57% Одометрия: пара 19/82
+  place_profile: 57% Одометрия: пара 20/82
+  place_profile: 57% Одометрия: пара 21/82
+  place_profile: 58% Одометрия: пара 22/82
+  place_profile: 58% Одометрия: пара 23/82
+  place_profile: 58% Одометрия: пара 24/82
+  place_profile: 59% Одометрия: пара 25/82
+  place_profile: 59% Одометрия: пара 26/82
+  place_profile: 59% Одометрия: пара 27/82
+  place_profile: 60% Одометрия: пара 28/82
+  place_profile: 60% Одометрия: пара 29/82
+  place_profile: 61% Одометрия: пара 30/82
+  place_profile: 61% Одометрия: пара 31/82
+  place_profile: 61% Одометрия: пара 32/82
+  place_profile: 62% Одометрия: пара 33/82
+  place_profile: 62% Одометрия: пара 34/82
+  place_profile: 62% Одометрия: пара 35/82
+  place_profile: 63% Одометрия: пара 36/82
+  place_profile: 63% Одометрия: пара 37/82
+  place_profile: 63% Одометрия: пара 38/82
+  place_profile: 64% Одометрия: пара 39/82
+  place_profile: 64% Одометрия: пара 40/82
+  place_profile: 64% Одометрия: пара 41/82
+  place_profile: 65% Одометрия: пара 42/82
+  place_profile: 65% Одометрия: пара 43/82
+  place_profile: 66% Одометрия: пара 44/82
+  place_profile: 66% Одометрия: пара 45/82
+  place_profile: 66% Одометрия: пара 46/82
+  place_profile: 67% Одометрия: пара 47/82
+  place_profile: 67% Одометрия: пара 48/82
+  place_profile: 67% Одометрия: пара 49/82
+  place_profile: 68% Одометрия: пара 50/82
+  place_profile: 68% Одометрия: пара 51/82
+  place_profile: 68% Одометрия: пара 52/82
+  place_profile: 69% Одометрия: пара 53/82
+  place_profile: 69% Одометрия: пара 54/82
+  place_profile: 70% Одометрия: пара 55/82
+  place_profile: 70% Одометрия: пара 56/82
+  place_profile: 70% Одометрия: пара 57/82
+  place_profile: 71% Одометрия: пара 58/82
+  place_profile: 71% Одометрия: пара 59/82
+  place_profile: 71% Одометрия: пара 60/82
+  place_profile: 72% Одометрия: пара 61/82
+  place_profile: 72% Одометрия: пара 62/82
+  place_profile: 72% Одометрия: пара 63/82
+  place_profile: 73% Одометрия: пара 64/82
+  place_profile: 73% Одометрия: пара 65/82
+  place_profile: 74% Одометрия: пара 66/82
+  place_profile: 74% Одометрия: пара 67/82
+  place_profile: 74% Одометрия: пара 68/82
+  place_profile: 75% Одометрия: пара 69/82
+  place_profile: 75% Одометрия: пара 70/82
+  place_profile: 75% Одометрия: пара 71/82
+  place_profile: 76% Одометрия: пара 72/82
+  place_profile: 76% Одометрия: пара 73/82
+  place_profile: 76% Одометрия: пара 74/82
+  place_profile: 77% Одометрия: пара 75/82
+  place_profile: 77% Одометрия: пара 76/82
+  place_profile: 78% Одометрия: пара 77/82
+  place_profile: 78% Одометрия: пара 78/82
+  place_profile: 78% Одометрия: пара 79/82
+  place_profile: 79% Одометрия: пара 80/82
+  place_profile: 79% Одометрия: пара 81/82
+  place_profile: 79% Одометрия: пара 82/82
+  place_profile: 80% Одометрия завершена
+  place_profile: 80% Строю BEV-проекцию
+  place_profile: 100% Профиль места готов
+[place_profile] готово за 34.6 с
+[location_evidence] старт (run_id=recompute_location_evidence_1796469421)
+  location_evidence: 0% Собираю текстовые географические признаки
+  location_evidence: 0% Разбираю текст и метаданные: 1/2
+  location_evidence: 40% Добавляю GPS и сведения об устройстве
+  location_evidence: 55% Добавляю визуальный и звуковой профиль
+  location_evidence: 65% Добавляю слабые улики: фенология, птицы, столбы
+  location_evidence: 75% Формирую локационное досье
+  location_evidence: 100% Локационное досье готово
+[location_evidence] готово за 0.8 с
+[summary] старт (run_id=recompute_summary_1796469421)
+  summary: 0% Читаю расшифровку и надписи
+  summary: 40% Выделяю темы и ключевые слова
+  summary: 65% Отбираю тезисы и выводы
+  summary: 85% Собираю краткий обзор
+  summary: 100% Конспект готов
+[summary] готово за 0.0 с
+[map_localization] старт (run_id=recompute_map_localization_1796469421)
+  map_localization: 5% Заполняю поля поиска из результатов этапов
+  map_localization: 25% Строю априорные полосы и рамку поиска
+  map_localization: 40% Геокодирую топонимы и км-столбы
+  map_localization: 70% Сужаю область поиска
+  map_localization: 85% Сохраняю карту поиска
+  map_localization: 100% Координат недостаточно для точки: область поиска ?390.907 км по большей стороне (113141 км?), основание — априорные признаки, уверенность низкая.
+[map_localization] готово за 0.1 с
+
+Записано: D:\teamwok\video-service\backend\data\7f32c8426951421a8a23ae7fa65b3036\job_fixed.json
+EXIT:0

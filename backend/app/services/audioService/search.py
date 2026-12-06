@@ -5,7 +5,7 @@
 интерфейс мог сразу перемотать видео.
 """
 
-from app.services import text_sources
+from app.services.visualAnalysisService import text_sources
 from app.services.audioService.text import normalize, words
 
 

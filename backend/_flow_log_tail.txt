@@ -1,0 +1,150 @@
+13:22:55.691 INFO  agent:eccb20e7 [NextSpeakerCheck] sending remote check request
+13:22:56.341 INFO  agent:eccb20e7 [NextSpeakerCheck] remote check response
+13:23:26.799 INFO  agent:eccb20e7 Flushing log events to telemetry endpoint.
+13:24:28.877 INFO  agent:d8be25f6 Flushing log events to telemetry endpoint.
+13:24:58.046 INFO  agent:eccb20e7 Flushing log events to telemetry endpoint.
+13:26:12.074 INFO  agent:eccb20e7 Flushing log events to telemetry endpoint.
+13:26:12.196 INFO  agent:eccb20e7 ClearcutLogger: Flush already in progress, marking pending flush.
+13:26:13.371 INFO  agent:eccb20e7 Flushing log events to telemetry endpoint.
+13:27:15.373 INFO  agent:eccb20e7 Flushing log events to telemetry endpoint.
+13:27:15.473 INFO  agent:eccb20e7 ClearcutLogger: Flush already in progress, marking pending flush.
+13:27:17.098 INFO  agent:eccb20e7 Flushing log events to telemetry endpoint.
+13:28:10.195 INFO  agent:d8be25f6 Flushing log events to telemetry endpoint.
+13:30:43.880 INFO  agent:eccb20e7 Flushing log events to telemetry endpoint.
+13:31:47.667 INFO  agent:eccb20e7 Flushing log events to telemetry endpoint.
+13:31:47.774 INFO  agent:eccb20e7 ClearcutLogger: Flush already in progress, marking pending flush.
+13:31:48.056 INFO  agent:eccb20e7 Flushing log events to telemetry endpoint.
+13:32:31.793 INFO  agent:d8be25f6 Flushing log events to telemetry endpoint.
+13:33:40.887 INFO  agent:eccb20e7 Flushing log events to telemetry endpoint.
+13:33:40.992 INFO  agent:eccb20e7 ClearcutLogger: Flush already in progress, marking pending flush.
+13:33:46.145 INFO  agent:eccb20e7 Flushing log events to telemetry endpoint.
+13:35:13.013 INFO  agent:d8be25f6 Flushing log events to telemetry endpoint.
+13:37:16.177 INFO  agent:eccb20e7 Flushing log events to telemetry endpoint.
+13:37:18.285 INFO  agent:eccb20e7 ClearcutLogger: Flush already in progress, marking pending flush.
+13:37:18.340 INFO  agent:eccb20e7 ClearcutLogger: Flush already in progress, marking pending flush.
+13:37:18.624 INFO  agent:eccb20e7 Flushing log events to telemetry endpoint.
+13:37:19.503 INFO  agent:d8be25f6 Flushing log events to telemetry endpoint.
+13:39:39.263 INFO  agent:d8be25f6 Flushing log events to telemetry endpoint.
+13:39:41.823 INFO  agent:d8be25f6 [NextSpeakerCheck] sending remote check request
+13:39:41.826 INFO  agent:d8be25f6 ClearcutLogger: Flush already in progress, marking pending flush.
+13:39:43.165 INFO  agent:d8be25f6 Flushing log events to telemetry endpoint.
+13:39:52.320 INFO  agent:d8be25f6 [NextSpeakerCheck] remote check response
+13:39:53.435 INFO  agent:eccb20e7 Flushing log events to telemetry endpoint.
+13:39:53.650 INFO  agent:eccb20e7 ClearcutLogger: Flush already in progress, marking pending flush.
+13:39:53.764 INFO  agent:eccb20e7 ClearcutLogger: Flush already in progress, marking pending flush.
+13:39:59.466 INFO  agent:eccb20e7 Flushing log events to telemetry endpoint.
+13:40:03.067 INFO  agent:d8be25f6 Agent trace segment 6e39cd28-de18-4118-8aba-f6eb0704e9ee delivery failed; retained in memory: Trace delivery timed out
+13:40:43.114 INFO  agent:d8be25f6 Agent trace segment 6e39cd28-de18-4118-8aba-f6eb0704e9ee delivery failed; retained in memory: Trace delivery timed out
+13:41:23.143 INFO  agent:d8be25f6 Agent trace segment 6e39cd28-de18-4118-8aba-f6eb0704e9ee delivery failed; retained in memory: Trace delivery timed out
+13:41:50.795 INFO  agent:eccb20e7 Flushing log events to telemetry endpoint.
+13:41:53.308 INFO  agent:eccb20e7 ClearcutLogger: Flush already in progress, marking pending flush.
+13:41:55.203 INFO  agent:eccb20e7 ClearcutLogger: Flush already in progress, marking pending flush.
+13:41:55.284 INFO  agent:eccb20e7 ClearcutLogger: Flush already in progress, marking pending flush.
+13:41:56.871 INFO  agent:eccb20e7 Flushing log events to telemetry endpoint.
+13:42:03.160 INFO  agent:d8be25f6 Agent trace segment 6e39cd28-de18-4118-8aba-f6eb0704e9ee delivery failed; retained in memory: Trace delivery timed out
+13:42:43.179 INFO  agent:d8be25f6 Agent trace segment 6e39cd28-de18-4118-8aba-f6eb0704e9ee discarded: retry budget exhausted
+13:43:43.000 INFO  agent:eccb20e7 Flushing log events to telemetry endpoint.
+13:46:37.950 INFO  agent:eccb20e7 Flushing log events to telemetry endpoint.
+13:46:38.161 INFO  agent:eccb20e7 ClearcutLogger: Flush already in progress, marking pending flush.
+13:46:38.264 INFO  agent:eccb20e7 ClearcutLogger: Flush already in progress, marking pending flush.
+13:46:38.784 INFO  agent:eccb20e7 Flushing log events to telemetry endpoint.
+13:49:32.780 INFO  agent:d8be25f6 Flushing log events to telemetry endpoint.
+13:49:33.440 INFO  agent:d8be25f6 ClearcutLogger: Flush already in progress, marking pending flush.
+13:49:33.857 INFO  agent:d8be25f6 Flushing log events to telemetry endpoint.
+13:49:43.010 INFO  agent:d8be25f6 Agent trace segment 2985c163-be1b-4804-a01a-0d7aa48bcc79 delivery failed; retained in memory: Trace delivery timed out
+13:50:23.023 INFO  agent:d8be25f6 Agent trace segment 2985c163-be1b-4804-a01a-0d7aa48bcc79 delivery failed; retained in memory: Trace delivery timed out
+13:50:30.447 INFO  agent:eccb20e7 Flushing log events to telemetry endpoint.
+13:50:30.659 INFO  agent:eccb20e7 ClearcutLogger: Flush already in progress, marking pending flush.
+13:50:30.745 INFO  agent:eccb20e7 ClearcutLogger: Flush already in progress, marking pending flush.
+13:50:36.497 INFO  agent:eccb20e7 Flushing log events to telemetry endpoint.
+13:50:41.788 INFO  agent:d8be25f6 Flushing log events to telemetry endpoint.
+13:50:41.877 INFO  agent:d8be25f6 ClearcutLogger: Flush already in progress, marking pending flush.
+13:50:41.890 INFO  agent:d8be25f6 ClearcutLogger: Flush already in progress, marking pending flush.
+13:50:41.895 INFO  agent:d8be25f6 ClearcutLogger: Flush already in progress, marking pending flush.
+13:50:41.906 INFO  agent:d8be25f6 ClearcutLogger: Flush already in progress, marking pending flush.
+13:50:41.914 INFO  agent:d8be25f6 ClearcutLogger: Flush already in progress, marking pending flush.
+13:50:43.475 INFO  agent:d8be25f6 Flushing log events to telemetry endpoint.
+13:51:03.056 INFO  agent:d8be25f6 Agent trace segment 2985c163-be1b-4804-a01a-0d7aa48bcc79 delivery failed; retained in memory: Trace delivery timed out
+13:51:43.064 INFO  agent:d8be25f6 Agent trace segment 2985c163-be1b-4804-a01a-0d7aa48bcc79 delivery failed; retained in memory: Trace delivery timed out
+13:52:02.605 INFO  agent:eccb20e7 Flushing log events to telemetry endpoint.
+13:52:23.087 INFO  agent:d8be25f6 Agent trace segment 2985c163-be1b-4804-a01a-0d7aa48bcc79 discarded: retry budget exhausted
+13:52:37.661 INFO  agent:d8be25f6 Flushing log events to telemetry endpoint.
+13:52:37.711 INFO  agent:d8be25f6 ClearcutLogger: Flush already in progress, marking pending flush.
+13:52:41.003 INFO  agent:d8be25f6 Flushing log events to telemetry endpoint.
+13:52:48.570 INFO  agent:eccb20e7 [NextSpeakerCheck] local decision: empty model message
+13:54:15.467 INFO  agent:eccb20e7 Flushing log events to telemetry endpoint.
+13:54:15.612 INFO  agent:eccb20e7 ClearcutLogger: Flush already in progress, marking pending flush.
+13:54:15.646 INFO  agent:eccb20e7 ClearcutLogger: Flush already in progress, marking pending flush.
+13:54:17.287 INFO  agent:eccb20e7 Flushing log events to telemetry endpoint.
+13:55:38.056 INFO  agent:eccb20e7 Flushing log events to telemetry endpoint.
+13:55:38.203 INFO  agent:eccb20e7 ClearcutLogger: Flush already in progress, marking pending flush.
+13:55:38.273 INFO  agent:eccb20e7 ClearcutLogger: Flush already in progress, marking pending flush.
+13:55:39.251 INFO  agent:eccb20e7 Flushing log events to telemetry endpoint.
+13:57:28.888 INFO  agent:eccb20e7 Flushing log events to telemetry endpoint.
+13:58:05.957 INFO  agent:d8be25f6 Flushing log events to telemetry endpoint.
+13:59:09.370 INFO  agent:d8be25f6 Flushing log events to telemetry endpoint.
+13:59:10.395 INFO  agent:eccb20e7 Flushing log events to telemetry endpoint.
+14:00:12.078 INFO  agent:eccb20e7 Flushing log events to telemetry endpoint.
+14:00:12.172 INFO  agent:eccb20e7 ClearcutLogger: Flush already in progress, marking pending flush.
+14:00:13.488 INFO  agent:eccb20e7 Flushing log events to telemetry endpoint.
+14:01:17.170 INFO  agent:eccb20e7 Flushing log events to telemetry endpoint.
+14:01:59.614 INFO  agent:eccb20e7 [NextSpeakerCheck] local decision: empty model message
+14:04:26.570 INFO  agent:d8be25f6 Flushing log events to telemetry endpoint.
+14:04:26.655 INFO  agent:d8be25f6 ClearcutLogger: Flush already in progress, marking pending flush.
+14:04:26.668 INFO  agent:d8be25f6 ClearcutLogger: Flush already in progress, marking pending flush.
+14:04:29.281 INFO  agent:d8be25f6 Flushing log events to telemetry endpoint.
+14:08:43.868 INFO  agent:eccb20e7 Flushing log events to telemetry endpoint.
+14:08:45.280 INFO  agent:eccb20e7 ClearcutLogger: Flush already in progress, marking pending flush.
+14:08:45.310 INFO  agent:eccb20e7 Flushing log events to telemetry endpoint.
+14:10:42.029 INFO  agent:d8be25f6 Flushing log events to telemetry endpoint.
+14:10:42.111 INFO  agent:d8be25f6 ClearcutLogger: Flush already in progress, marking pending flush.
+14:10:42.119 INFO  agent:d8be25f6 ClearcutLogger: Flush already in progress, marking pending flush.
+14:10:42.140 INFO  agent:d8be25f6 ClearcutLogger: Flush already in progress, marking pending flush.
+14:10:43.539 INFO  agent:d8be25f6 Flushing log events to telemetry endpoint.
+14:11:32.534 INFO  agent:eccb20e7 Flushing log events to telemetry endpoint.
+14:11:32.679 INFO  agent:eccb20e7 ClearcutLogger: Flush already in progress, marking pending flush.
+14:11:32.750 INFO  agent:eccb20e7 ClearcutLogger: Flush already in progress, marking pending flush.
+14:11:34.762 INFO  agent:eccb20e7 Flushing log events to telemetry endpoint.
+14:13:24.885 INFO  agent:eccb20e7 Flushing log events to telemetry endpoint.
+14:13:32.989 INFO  agent:d8be25f6 Flushing log events to telemetry endpoint.
+14:14:02.248 INFO  agent:eccb20e7 DeprecationWarning: Passing args to a child process with shell option true can lead to security vulnerabilities, as the arguments are not escaped, only concatenated.
+14:16:06.283 INFO  agent:d8be25f6 Flushing log events to telemetry endpoint.
+14:16:06.330 INFO  agent:d8be25f6 ClearcutLogger: Flush already in progress, marking pending flush.
+14:16:07.556 INFO  agent:d8be25f6 Flushing log events to telemetry endpoint.
+14:16:37.042 INFO  agent:eccb20e7 Flushing log events to telemetry endpoint.
+14:16:37.198 INFO  agent:eccb20e7 ClearcutLogger: Flush already in progress, marking pending flush.
+14:16:37.288 INFO  agent:eccb20e7 ClearcutLogger: Flush already in progress, marking pending flush.
+14:16:40.485 INFO  agent:eccb20e7 Flushing log events to telemetry endpoint.
+14:19:16.983 INFO  agent:d8be25f6 Flushing log events to telemetry endpoint.
+14:19:17.059 INFO  agent:d8be25f6 ClearcutLogger: Flush already in progress, marking pending flush.
+14:19:17.083 INFO  agent:d8be25f6 ClearcutLogger: Flush already in progress, marking pending flush.
+14:19:18.491 INFO  agent:d8be25f6 Flushing log events to telemetry endpoint.
+14:22:21.073 INFO  agent:eccb20e7 Flushing log events to telemetry endpoint.
+14:22:21.475 INFO  agent:eccb20e7 ClearcutLogger: Flush already in progress, marking pending flush.
+14:22:24.006 INFO  agent:eccb20e7 Flushing log events to telemetry endpoint.
+14:24:05.384 INFO  agent:d8be25f6 Flushing log events to telemetry endpoint.
+14:24:05.489 INFO  agent:d8be25f6 ClearcutLogger: Flush already in progress, marking pending flush.
+14:24:05.513 INFO  agent:d8be25f6 ClearcutLogger: Flush already in progress, marking pending flush.
+14:24:05.671 INFO  agent:eccb20e7 Flushing log events to telemetry endpoint.
+14:24:05.746 INFO  agent:eccb20e7 ClearcutLogger: Flush already in progress, marking pending flush.
+14:24:08.379 INFO  agent:eccb20e7 ClearcutLogger: Flush already in progress, marking pending flush.
+14:24:08.401 INFO  agent:eccb20e7 ClearcutLogger: Flush already in progress, marking pending flush.
+14:24:10.194 INFO  agent:d8be25f6 Flushing log events to telemetry endpoint.
+14:24:10.194 INFO  agent:eccb20e7 Flushing log events to telemetry endpoint.
+14:25:52.255 INFO  agent:d8be25f6 Flushing log events to telemetry endpoint.
+14:26:23.039 INFO  agent:eccb20e7 Flushing log events to telemetry endpoint.
+14:26:59.575 INFO  agent:d8be25f6 Flushing log events to telemetry endpoint.
+14:27:31.111 INFO  agent:eccb20e7 Flushing log events to telemetry endpoint.
+14:28:55.229 INFO  agent:eccb20e7 Flushing log events to telemetry endpoint.
+14:28:55.312 INFO  agent:eccb20e7 ClearcutLogger: Flush already in progress, marking pending flush.
+14:28:55.324 INFO  agent:eccb20e7 ClearcutLogger: Flush already in progress, marking pending flush.
+14:28:57.208 INFO  agent:eccb20e7 Flushing log events to telemetry endpoint.
+14:28:59.081 INFO  agent:d8be25f6 Flushing log events to telemetry endpoint.
+14:30:09.914 INFO  agent:d8be25f6 Flushing log events to telemetry endpoint.
+14:30:27.636 INFO  agent:eccb20e7 Flushing log events to telemetry endpoint.
+14:31:12.352 INFO  agent:d8be25f6 Flushing log events to telemetry endpoint.
+14:31:38.691 INFO  agent:eccb20e7 Flushing log events to telemetry endpoint.
+14:32:24.548 INFO  agent:d8be25f6 Flushing log events to telemetry endpoint.
+14:32:49.491 INFO  agent:eccb20e7 Flushing log events to telemetry endpoint.
+14:34:08.964 INFO  agent:d8be25f6 Flushing log events to telemetry endpoint.
+14:34:14.750 INFO  agent:eccb20e7 Flushing log events to telemetry endpoint.

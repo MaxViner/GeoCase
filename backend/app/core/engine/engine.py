@@ -22,7 +22,8 @@ from app.config import (
     COUNTRY_CONTEXT_MIN_SCORE,
     DEFAULT_REGION,
 )
-from app.core.evidence.clustering import GLOBAL_CLUSTER
+from app.core.engine.conclusions.evidence.clustering import GLOBAL_CLUSTER
+from app.core.engine.conclusions.evidence.contract import build_context
 TYPE_MAP = {
     "phenology": "phenology",
     "bird_species": "bird",
@@ -34,6 +35,7 @@ TYPE_MAP = {
     "road_geometry": "road_profile",
     "visual_profile": "vegetation",
     "scene_profile": "vegetation",
+    "landcover": "vegetation",
     "sound_event": "sound",
     "audio_profile": "traffic_noise",
     "created_at": "meta",
@@ -88,7 +90,9 @@ CHANNEL_TYPES = frozenset({
 # ТЗ 2.1.4: R3/R4/R7 (фенология, птицы, растительность) порождают
 # гипотезы с низким prior — но только когда их полоса действительно
 # сужает априор (см. CHANNEL_SEED_RULES в _seeds).
-LOCATION_RULES = frozenset({"R1", "R2", "R3", "R4", "R6", "R7", "R11"})
+LOCATION_RULES = frozenset({
+    "R1", "R2", "R3", "R4", "R6", "R7", "R11", "R13",
+})
 
 # Канальные правила-посевов: их улики становятся гипотезой только
 # при реальном сужении априорной полосы (ТЗ 2.1.4 + 2.3.2).
@@ -720,7 +724,7 @@ def _statement(rule_id: str, ev: dict) -> str:
 
     if rule_id == "R11":
         return (
-            "сверить с историческими картами уезда: деревни 8–20 дворов "
+            "сверить с историческими картами уезда: малодворные деревни "
             "на лесной дороге; найти на спутнике заросшую поляну "
             "прямоугольной формы у современной трассы"
         )
@@ -739,6 +743,28 @@ def _statement(rule_id: str, ev: dict) -> str:
             "Исчезнувшая малодворная деревня у дороги: "
             "следы поселения и придорожные изменения"
         )
+
+    if rule_id == "R13":
+        details = ev.get("details") or {}
+        church = details.get("church") or {}
+        path = details.get("path") or {}
+        foundation = details.get("foundation") or {}
+        parts = ["двухэтажная каменная усадьба"]
+
+        if church:
+            parts.append(
+                "церковь в кадре"
+                if church.get("visual_confirmed")
+                else "церковь — версия по речи"
+            )
+
+        if foundation:
+            parts.append("фундамент и остатки кладки")
+
+        if path:
+            parts.append("рядом тропинка")
+
+        return "Искать: " + ", ".join(parts) + " в регионе поиска"
 
     return f"Улика {ev.get('type')}: {ev.get('observed')[:160]}"
 
@@ -797,8 +823,15 @@ def _next_check(rule_id: str, ev: dict, region, missing: list[str]) -> str:
 
         return (
             "сверить с историческими картами уезда: малодворные деревни "
-            "8–20 дворов на лесной дороге; спутник: заросшая поляна "
+            "на лесной дороге; спутник: заросшая поляна "
             "у асфальта, прямоугольные контуры, плодовые деревья"
+        )
+
+    if rule_id == "R13":
+        return (
+            "искать усадьбу с церковью и парком на исторических картах "
+            "и спутнике; проверить фундамент, подъездную тропинку и "
+            "отсутствие жилой застройки"
         )
 
     if rule_id == "P1":
@@ -995,6 +1028,11 @@ RULES = (
         "id": "R11",
         "types": ("village_site",),
         "prior_odds": 0.35,
+    },
+    {
+        "id": "R13",
+        "types": ("estate",),
+        "prior_odds": 0.8,
     },
 )
 
@@ -1209,6 +1247,13 @@ def _seeds(evidence: list[dict], context: dict) -> list[dict]:
 
     prior = _region(_context_bbox(context)) or list(DEFAULT_REGION)
 
+    # Усадьба — более конкретный класс места, чем «исчезнувшая
+    # деревня». При её наличии не сеем деревню: иначе топ-гипотезой
+    # снова становится малодворное поселение.
+    has_estate = any(
+        ev.get("type") == "estate" for ev in evidence
+    )
+
     seeds = []
 
     for cluster_id, items in by_cluster.items():
@@ -1216,6 +1261,9 @@ def _seeds(evidence: list[dict], context: dict) -> list[dict]:
 
         for rule in RULES:
             if rule["id"] not in LOCATION_RULES:
+                continue
+
+            if rule["id"] == "R11" and has_estate:
                 continue
 
             if rule["id"] in CHANNEL_SEED_RULES:
@@ -1661,6 +1709,15 @@ def run(evidence: list[dict], context: dict | None = None) -> dict:
         for item in derive_composite(items)
     ]
 
+    # Усадьба — конкретный класс места. Композит «исчезнувшая деревня»
+    # и деревенские архетипы рядом с ней противопоказаны: иначе вторая
+    # гипотеза снова утверждает малодворное поселение.
+    if any(item.get("type") == "estate" for item in items):
+        items = [
+            item for item in items
+            if item.get("type") != "village_site"
+        ]
+
     # P0 (TZ_ZONE_CHANNELS §2): собрать зоны и пересечь их до оценки
     # гипотез. Пустая область не отдаётся: резолвер оставляет априор и
     # возвращает строку отбраковки.
@@ -1690,6 +1747,18 @@ def run(evidence: list[dict], context: dict | None = None) -> dict:
                 if len(seeds) >= MAX_HYPOTHESES:
                     break
                 seeds.append(sector)
+
+    # 4.4 Геометрия места: река + ширина + параллельная тропинка.
+    # Улика уже собрана визуальным каналом; движок переносит её в
+    # каждую гипотезу, чтобы вывод не терял форму места.
+    hydro_text = None
+
+    for item in items:
+        details = item.get("details") or {}
+
+        if item.get("kind") == "water" and details.get("origin") == "hydro":
+            hydro_text = details.get("geometry_text")
+            break
 
     scored = []
 
@@ -1768,6 +1837,7 @@ def run(evidence: list[dict], context: dict | None = None) -> dict:
             "bbox": bbox,
             "time": seed.get("time"),
             "geometry": geometry,
+            "geometry_text": hydro_text,
             "zone": result.get("zone"),
             "narrowed": band["narrowed"],
             "band_label": band["label"],

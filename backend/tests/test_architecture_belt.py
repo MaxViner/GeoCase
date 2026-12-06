@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from app.core.zone.resolver import resolve, zone_ll
 from app.core.zone.schema import normalize_zone, zone_from_evidence
-from app.services.weakCluesService.architecture import (
+from app.services.visualAnalysisService.weakClues.architecture import (
     architecture_belts,
     architecture_zone,
     belt_for_style,
@@ -82,7 +82,7 @@ def test_no_building_labels_no_zone():
 def test_site_clues_emits_architecture():
     """clues_from_geo добавляет kind=architecture при стройке."""
 
-    from app.services.weakCluesService.site_clues import clues_from_geo
+    from app.services.visualAnalysisService.weakClues.site_clues import clues_from_geo
 
     clues = clues_from_geo([{
         "label": "old wooden house with mezzanine",

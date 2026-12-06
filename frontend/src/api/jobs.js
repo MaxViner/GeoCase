@@ -25,14 +25,26 @@ export const fetchJob = (id, options = {}) =>
 export const fetchJobStatus = (id, options = {}) =>
     request(`/jobs/${id}/status`, options);
 
+export const fetchAiStatus = (options = {}) =>
+    request("/ai/status", options);
+
+// Alias для нового компонента
+export const aiStatus = fetchAiStatus;
+
+export const aiProviders = (options = {}) =>
+    request("/ai/providers", options);
+
+export const aiSelect = (provider, model, options = {}) =>
+    request("/ai/select", {
+        ...options,
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ provider, model }),
+    });
+
 
 export const fetchMapQuery = (id, options = {}) =>
     request(`/jobs/${id}/map-query`, options);
-
-
-
-export const fetchAiStatus = (options = {}) =>
-    request("/ai/status", options);
 
 
 

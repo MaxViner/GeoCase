@@ -35,7 +35,8 @@ from app.services.audioService.sound_events import (
     model_note,
     summarize,
 )
-from app.services.weakCluesService import birdnet, infrastructure
+from app.services.visualAnalysisService.weakClues import infrastructure
+from app.services.visualAnalysisService.weakClues import birdnet
 
 
 AUDIO_RATE = 16000

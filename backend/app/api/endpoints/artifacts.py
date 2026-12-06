@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse
 
 
 from app.core.jobs import load_job
-from app.services.visualInspectorService.keyframes import (
+from app.services.visualAnalysisService.keyframes import (
     collect_frames,
     group_frames,
     scene_intervals,

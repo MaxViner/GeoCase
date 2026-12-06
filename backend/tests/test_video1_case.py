@@ -23,8 +23,8 @@ from pathlib import Path
 import pytest
 
 from app.core.engine import archetypes as archetypes_layer
-from app.services.geoInspectService import geo_claims
-from app.services.geoInspectService.geo import summarize
+from app.services.geoInspectorService import geo_claims
+from app.services.geoInspectorService.geo import summarize
 
 
 FIXTURE = Path(__file__).parent / "fixtures" / "video1_location.json"

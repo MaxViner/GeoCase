@@ -28,9 +28,9 @@ from PIL import Image
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
-from app.services import geoCluesService
+from app.services.geoInspectorService import geoClues
 from app.services.aiService import client as ai_client
-from app.services.odometryService.visual_odometry import VisualOdometry
+from app.services.placeProfileService.odometry.visual_odometry import VisualOdometry
 from app.services.visualAnalysisService.faces import detect_faces
 from app.services.visualAnalysisService.metrics import (
     analyze_frame,
@@ -77,7 +77,7 @@ def _analyze_image(path: Path) -> dict:
     timings["metrics"] = _elapsed_ms(started)
 
     started = time.perf_counter()
-    clue_result = geoCluesService.analyze_frame(path)
+    clue_result = geoClues.analyze_frame(path)
     timings["geo_clues"] = _elapsed_ms(started)
 
     started = time.perf_counter()
@@ -110,7 +110,7 @@ def _analyze_image(path: Path) -> dict:
         "segments": segments,
         "text_description": text_description,
         "models": clue_result.get("models"),
-        "model_status": geoCluesService.status(),
+        "model_status": geoClues.status(),
         "geo_clue_error": clue_result.get("error"),
         "geo_clue_timings_ms": clue_result.get("timings_ms"),
         "inference_time_ms": timings,
@@ -120,7 +120,7 @@ def _analyze_image(path: Path) -> dict:
 def _analyze_geo_clues(path: Path) -> dict:
     """Прогнать только детектор и сегментатор гео-улик."""
 
-    result = geoCluesService.analyze_frame(path)
+    result = geoClues.analyze_frame(path)
     clues = result.get("geo_clues") or []
 
     return {
@@ -129,7 +129,7 @@ def _analyze_geo_clues(path: Path) -> dict:
         "frame_summary": result.get("frame_summary"),
         "detections": _legacy_detections(clues),
         "models": result.get("models"),
-        "model_status": geoCluesService.status(),
+        "model_status": geoClues.status(),
         "error": result.get("error"),
         "timings_ms": result.get("timings_ms"),
     }

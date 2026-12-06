@@ -101,7 +101,7 @@ CANDIDATE_ARCHETYPES: tuple[dict, ...] = (
             "старые подъезды, обрывающиеся в лес",
         ],
         "check": (
-            "найти деревню 8–20 дворов у дороги в лесной зоне; "
+            "найти малодворную деревню у дороги в лесной зоне; "
             "сверить трассу с современной; проверить урочище в реестрах"
         ),
     },
@@ -195,6 +195,15 @@ CANDIDATE_ARCHETYPES: tuple[dict, ...] = (
         ),
     },
 )
+
+# Архетипы «исчезнувшей деревни» несовместимы с усадьбой: если в
+# кадрах двухэтажный каменный дом, это не малодворное поселение.
+ESTATE_EXCLUDED_ARCHETYPES = frozenset({
+    "vanished_village_by_road",
+    "village_at_crossroads",
+    "linear_street_village",
+    "outset_or_pochinok",
+})
 
 
 def _number(value, default=None):
@@ -340,10 +349,17 @@ def build(
     box = _bbox_or_none(bbox) or _region_bbox(context)
     houses = _house_count_hint(evidence)
     time_window = context.get("time_window")
+    has_estate = any(
+        isinstance(item, dict) and item.get("type") == "estate"
+        for item in evidence
+    )
 
     result = []
 
     for archetype in CANDIDATE_ARCHETYPES:
+        if has_estate and archetype["id"] in ESTATE_EXCLUDED_ARCHETYPES:
+            continue
+
         compatible = _matches_count(archetype, houses)
         span = archetype.get("house_count")
 

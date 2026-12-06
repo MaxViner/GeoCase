@@ -101,6 +101,34 @@
     color: #2f7b48;
 }
 
+.sound-card__badge--weak {
+    background: rgba(201, 151, 45, 0.16);
+    color: #8a6417;
+}
+
+.sound-card.is-rejected {
+    opacity: 0.78;
+}
+
+.sound-card__reason {
+    color: #a05a4a;
+}
+
+.audio-panel__rejected {
+    margin-top: 14px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 10px 14px;
+    background: var(--paper);
+}
+
+.audio-panel__rejected summary {
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--muted);
+}
+
 .sound-card__meta {
     font-size: 12px;
     color: var(--muted);
